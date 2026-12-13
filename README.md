@@ -1,0 +1,1 @@
+# StockSmart – Inventory Management System
