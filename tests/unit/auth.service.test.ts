@@ -1,7 +1,6 @@
 import { Role } from '@prisma/client';
 import { AuthService } from '../../src/backend/services/auth.service';
 import { AuditLogService } from '../../src/backend/services/auditLog.service';
-import { SettingService } from '../../src/backend/services/setting.service';
 import { JwtTokenService } from '../../src/backend/security/tokenService';
 import { AuditAction } from '../../src/backend/constants/auditActions';
 import { ErrorCode } from '../../src/backend/constants/errorCodes';
@@ -9,6 +8,7 @@ import { SettingKey } from '../../src/backend/constants/settings';
 import { AccountLockedError, BusinessRuleError, UnauthorizedError } from '../../src/backend/errors/AppError';
 import { InMemoryUserRepository } from './fakes/InMemoryUserRepository';
 import { InMemoryAuditLogRepository } from './fakes/InMemoryAuditLogRepository';
+import { buildSettingService } from './fakes/buildSettingService';
 import { InMemorySettingRepository } from './fakes/InMemorySettingRepository';
 import { FakePasswordHasher } from './fakes/FakePasswordHasher';
 import { FakeClock } from './fakes/FakeClock';
@@ -28,7 +28,7 @@ function buildAuthService() {
     passwordHasher: new FakePasswordHasher(),
     tokenService: new JwtTokenService('unit-test-secret-that-is-at-least-32-chars', '1h'),
     auditLogService: new AuditLogService(auditLogRepository),
-    settingService: new SettingService(new InMemorySettingRepository()),
+    settingService: buildSettingService(),
     clock,
   });
   return { authService, userRepository, auditLogRepository, clock };
@@ -156,7 +156,7 @@ describe('AuthService.login account lock', () => {
       passwordHasher: new FakePasswordHasher(),
       tokenService: new JwtTokenService('unit-test-secret-that-is-at-least-32-chars', '1h'),
       auditLogService: new AuditLogService(new InMemoryAuditLogRepository()),
-      settingService: new SettingService(settingRepository),
+      settingService: buildSettingService(settingRepository),
       clock: new FakeClock(),
     });
     await createUser(userRepository);

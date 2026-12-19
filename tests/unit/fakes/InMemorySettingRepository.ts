@@ -1,14 +1,25 @@
 import type { SettingKey } from '../../../src/backend/constants/settings';
-import type { ISettingRepository } from '../../../src/backend/repositories/setting.repository';
+import type {
+  ISettingRepository,
+  StoredSettings,
+} from '../../../src/backend/repositories/setting.repository';
 
 export class InMemorySettingRepository implements ISettingRepository {
-  private readonly valuesByKey = new Map<SettingKey, string>();
+  private settings: StoredSettings = {};
 
   set(key: SettingKey, value: string): void {
-    this.valuesByKey.set(key, value);
+    this.settings[key] = value;
   }
 
   async findValue(key: SettingKey): Promise<string | null> {
-    return this.valuesByKey.get(key) ?? null;
+    return this.settings[key] ?? null;
+  }
+
+  async findAll(): Promise<StoredSettings> {
+    return { ...this.settings };
+  }
+
+  async saveAll(settings: StoredSettings): Promise<void> {
+    this.settings = { ...this.settings, ...settings };
   }
 }

@@ -5,3 +5,8 @@ import { Role } from '@prisma/client';
 export const MANAGEABLE_ROLES = [Role.MANAGER, Role.STAFF, Role.AUDITOR] as const;
 
 export type ManageableRole = (typeof MANAGEABLE_ROLES)[number];
+
+// Role groups from the doc's "Access summary" table, named after what they may do.
+export const CATALOGUE_MANAGER_ROLES = [Role.OWNER, Role.MANAGER] as const;
+export const SUPPLIER_VIEWER_ROLES = [Role.OWNER, Role.MANAGER, Role.AUDITOR] as const;
+export const AUDIT_LOG_VIEWER_ROLES = [Role.OWNER, Role.AUDITOR] as const;
