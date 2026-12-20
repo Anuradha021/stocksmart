@@ -61,6 +61,19 @@ export class ConflictError extends AppError {
   }
 }
 
+// 409 with its own code, so a client can tell "please confirm" apart from a plain conflict.
+export class PossibleDuplicatePurchaseError extends AppError {
+  constructor(details: { purchaseId: string; purchaseDate: string }) {
+    super(
+      409,
+      ErrorCode.POSSIBLE_DUPLICATE_PURCHASE,
+      'A purchase with the same supplier, product, quantity and batch number was just recorded. ' +
+        'Send confirmDuplicate: true if this is really a second purchase.',
+      details,
+    );
+  }
+}
+
 /** A business rule was broken, e.g. selling more than the available stock. */
 export class BusinessRuleError extends AppError {
   constructor(code: string, message: string, details?: unknown) {

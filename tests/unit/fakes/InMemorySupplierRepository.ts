@@ -16,6 +16,10 @@ export class InMemorySupplierRepository implements ISupplierRepository {
     return supplier;
   }
 
+  async getByIdForUpdate(id: string): Promise<SupplierEntity> {
+    return this.getById(id);
+  }
+
   async getWithHistory(id: string): Promise<SupplierWithHistory> {
     return { ...(await this.getById(id)), purchases: [], purchaseReturns: [] };
   }

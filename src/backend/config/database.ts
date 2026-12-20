@@ -1,5 +1,8 @@
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, type Prisma } from '@prisma/client';
 import { env } from './env';
+
+// What a repository needs: either the shared client or the client of one open transaction.
+export type DatabaseClient = Prisma.TransactionClient;
 
 // One shared client for the whole app: each PrismaClient opens its own connection pool,
 // so creating one per request would quickly exhaust database connections.

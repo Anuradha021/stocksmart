@@ -7,8 +7,8 @@ export interface AuditedUpdate extends Omit<AuditEntry, 'oldValue' | 'newValue' 
   after: Prisma.InputJsonObject;
 }
 
-// Every module records important actions through this one service, so the
-// "who did what, and when" trail has a single format and a single place to change.
+// Services that save one record write their audit trail here. Stock operations write theirs
+// inside their own transaction instead (see unitOfWork.ts), in the same AuditEntry format.
 export class AuditLogService {
   constructor(private readonly auditLogRepository: IAuditLogRepository) {}
 

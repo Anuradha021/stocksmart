@@ -1,4 +1,5 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
+import type { DatabaseClient } from '../config/database';
 import type { AuditAction, AuditEntity } from '../constants/auditActions';
 import type { DayRange } from '../utils/dayRange';
 
@@ -40,12 +41,16 @@ export interface IAuditLogSearchRepository {
   search(criteria: AuditLogCriteria): Promise<AuditLogPage>;
 }
 
-export class PrismaAuditLogRepository implements IAuditLogRepository, IAuditLogSearchRepository {
-  constructor(private readonly prisma: PrismaClient) {}
+export class PrismaAuditLogRepository implements IAuditLogRepository {
+  constructor(private readonly prisma: DatabaseClient) {}
 
   async create(entry: AuditEntry): Promise<void> {
     await this.prisma.auditLog.create({ data: entry });
   }
+}
+
+export class PrismaAuditLogSearchRepository implements IAuditLogSearchRepository {
+  constructor(private readonly prisma: PrismaClient) {}
 
   async search(criteria: AuditLogCriteria): Promise<AuditLogPage> {
     const where = toWhereClause(criteria);
