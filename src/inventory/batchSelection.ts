@@ -39,8 +39,12 @@ export function createBatchSelection(product: { tracksExpiry: boolean }): IBatch
 }
 
 // Takes from the first batch, then the next, until the whole quantity is covered.
-export function allocateQuantity(sellableBatches: SelectableBatch[], quantity: Decimal): BatchAllocation[] {
-  ensureEnoughStock(sellableBatches, quantity);
+export function allocateQuantity(
+  productName: string,
+  sellableBatches: SelectableBatch[],
+  quantity: Decimal,
+): BatchAllocation[] {
+  ensureEnoughStock(productName, sellableBatches, quantity);
 
   const allocations: BatchAllocation[] = [];
   let quantityStillNeeded = quantity;
@@ -54,13 +58,13 @@ export function allocateQuantity(sellableBatches: SelectableBatch[], quantity: D
   return allocations;
 }
 
-function ensureEnoughStock(sellableBatches: SelectableBatch[], quantity: Decimal): void {
+function ensureEnoughStock(productName: string, sellableBatches: SelectableBatch[], quantity: Decimal): void {
   const availableQuantity = sumDecimals(sellableBatches.map((batch) => batch.quantityRemaining));
   if (availableQuantity.greaterThanOrEqualTo(quantity)) return;
   throw new BusinessRuleError(
     ErrorCode.INSUFFICIENT_STOCK,
-    `Only ${availableQuantity} available, but ${quantity} requested`,
-    { availableQuantity: availableQuantity.toNumber(), requestedQuantity: quantity.toNumber() },
+    `Only ${availableQuantity} of "${productName}" available, but ${quantity} requested`,
+    { productName, availableQuantity: availableQuantity.toNumber(), requestedQuantity: quantity.toNumber() },
   );
 }
 

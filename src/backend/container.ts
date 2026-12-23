@@ -6,6 +6,7 @@ import { PrismaCategoryRepository } from './repositories/category.repository';
 import { PrismaProductRepository } from './repositories/product.repository';
 import { PrismaPurchaseRepository } from './repositories/purchase.repository';
 import { PrismaPurchaseReturnRepository } from './repositories/purchaseReturn.repository';
+import { PrismaSaleRepository } from './repositories/sale.repository';
 import { PrismaSettingRepository } from './repositories/setting.repository';
 import { PrismaStockAdjustmentRepository } from './repositories/stockAdjustment.repository';
 import { PrismaStockBatchRepository } from './repositories/stockBatch.repository';
@@ -23,6 +24,8 @@ import { ProductService } from './services/product.service';
 import { SettingService } from './services/setting.service';
 import { SupplierService } from './services/supplier.service';
 import { UserService } from './services/user.service';
+import { DiscountLimitService } from '../billing/discounts/discountLimit.service';
+import { SaleService } from '../billing/sale.service';
 import { ExpiryWindowService } from '../inventory/expiryWindow.service';
 import { PurchaseService } from '../inventory/purchase.service';
 import { StockService } from '../inventory/stock.service';
@@ -34,6 +37,7 @@ import { CategoryController } from './controllers/category.controller';
 import { ProductController } from './controllers/product.controller';
 import { PurchaseController } from './controllers/purchase.controller';
 import { PurchaseReturnController } from './controllers/purchaseReturn.controller';
+import { SaleController } from './controllers/sale.controller';
 import { SettingController } from './controllers/setting.controller';
 import { StockController } from './controllers/stock.controller';
 import { SupplierController } from './controllers/supplier.controller';
@@ -49,6 +53,7 @@ export interface AppContainer {
   supplierController: SupplierController;
   purchaseController: PurchaseController;
   purchaseReturnController: PurchaseReturnController;
+  saleController: SaleController;
   stockController: StockController;
   settingController: SettingController;
   auditLogController: AuditLogController;
@@ -70,6 +75,7 @@ export function createContainer(): AppContainer {
     supplierController: new SupplierController(services.supplierService),
     purchaseController: new PurchaseController(stockServices.purchaseService),
     purchaseReturnController: new PurchaseReturnController(stockServices.purchaseReturnService),
+    saleController: new SaleController(stockServices.saleService),
     stockController: new StockController(stockServices.stockService, stockServices.stockAdjustmentService),
     settingController: new SettingController(services.settingService),
     auditLogController: new AuditLogController(services.auditLogSearchService),
@@ -87,6 +93,7 @@ function createRepositories() {
     auditLogSearchRepository: new PrismaAuditLogSearchRepository(prisma),
     purchaseRepository: new PrismaPurchaseRepository(prisma),
     purchaseReturnRepository: new PrismaPurchaseReturnRepository(prisma),
+    saleRepository: new PrismaSaleRepository(prisma),
     stockAdjustmentRepository: new PrismaStockAdjustmentRepository(prisma),
     stockBatchRepository: new PrismaStockBatchRepository(prisma),
   };
@@ -136,6 +143,13 @@ function createStockServices(repositories: Repositories, settingService: Setting
       unitOfWork,
       purchaseRepository,
       settingService,
+      expiryWindowService,
+      clock,
+    }),
+    saleService: new SaleService({
+      unitOfWork,
+      saleRepository: repositories.saleRepository,
+      discountLimitService: new DiscountLimitService(settingService),
       expiryWindowService,
       clock,
     }),

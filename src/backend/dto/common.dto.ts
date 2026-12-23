@@ -60,6 +60,10 @@ export const quantityChangeSchema = z
 const NOTE_MAX_LENGTH = 300;
 export const noteSchema = z.string().trim().min(1).max(NOTE_MAX_LENGTH).optional();
 
+// A client sends the same key when it retries, so a retry is never saved twice.
+const IDEMPOTENCY_KEY_MAX_LENGTH = 100;
+export const idempotencyKeySchema = z.string().trim().min(1).max(IDEMPOTENCY_KEY_MAX_LENGTH).optional();
+
 const DEFAULT_PAGE_SIZE = 50;
 const MAX_PAGE_SIZE = 200;
 const MAX_PAGE = 10_000;

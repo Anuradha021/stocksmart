@@ -7,6 +7,7 @@ import { createCategoryRouter } from './category.routes';
 import { createProductRouter } from './product.routes';
 import { createPurchaseRouter } from './purchase.routes';
 import { createPurchaseReturnRouter } from './purchaseReturn.routes';
+import { createSaleRouter } from './sale.routes';
 import { createSettingRouter } from './setting.routes';
 import { createStockRouter } from './stock.routes';
 import { createSupplierRouter } from './supplier.routes';
@@ -27,6 +28,7 @@ export function createApiRouter(container: AppContainer): Router {
     '/purchase-returns',
     createPurchaseReturnRouter(container.purchaseReturnController, authenticate),
   );
+  apiRouter.use('/sales', createSaleRouter(container.saleController, authenticate));
   apiRouter.use('/stock', createStockRouter(container.stockController, authenticate));
   apiRouter.use('/settings', createSettingRouter(container.settingController, authenticate));
   apiRouter.use('/audit-logs', createAuditLogRouter(container.auditLogController, authenticate));
