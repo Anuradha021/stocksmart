@@ -1,16 +1,17 @@
 import type { Role } from '@prisma/client';
 import * as admin from '../screens/admin.screens';
+import * as alerts from '../screens/alert.screens';
 import * as catalogue from '../screens/catalogue.screens';
 import { showDashboard } from '../screens/dashboard.screen';
 import * as purchases from '../screens/purchase.screens';
+import * as reports from '../screens/report.screens';
 import * as returns from '../screens/return.screens';
 import * as sales from '../screens/sale.screens';
 import * as stock from '../screens/stock.screens';
 import * as suppliers from '../screens/supplier.screens';
 import { subMenu, type MenuItem } from './menu';
 
-// The menus follow the "Console screens" section of the project doc. Alerts and Reports are added
-// when their APIs exist.
+// The menus follow the "Console screens" section of the project doc.
 
 const productsAndCategories = subMenu('Manage Products and Categories', [
   catalogue.listProducts,
@@ -41,6 +42,16 @@ const salesMenu = subMenu('Sales / Billing', [sales.newSale, sales.listSales]);
 const returnsMenu = subMenu('Returns and Cancellations', [returns.processReturn, returns.cancelSale]);
 const adjustmentMenu = subMenu('Stock Adjustment', [stock.adjustStock, stock.listAdjustments]);
 
+const alertMenu = subMenu('Alerts', [alerts.listAlerts, alerts.acknowledgeAlert, alerts.runChecksNow]);
+const reportMenu = subMenu('Reports', [
+  reports.salesReport,
+  reports.profitReport,
+  reports.gstSummary,
+  reports.reorderReport,
+  reports.deadStockReport,
+  reports.topProducts,
+]);
+
 const managerMenu: MenuItem[] = [
   showDashboard,
   productsAndCategories,
@@ -50,6 +61,8 @@ const managerMenu: MenuItem[] = [
   salesMenu,
   returnsMenu,
   adjustmentMenu,
+  alertMenu,
+  reportMenu,
 ];
 
 const MENU_BY_ROLE: Record<Role, MenuItem[]> = {
@@ -74,6 +87,13 @@ const MENU_BY_ROLE: Record<Role, MenuItem[]> = {
   ],
   AUDITOR: [
     showDashboard,
+    subMenu('Reports (Sales, Profit, GST)', [
+      reports.salesReport,
+      reports.profitReport,
+      reports.gstSummary,
+      reports.deadStockReport,
+      reports.topProducts,
+    ]),
     admin.searchAuditLogs,
     { ...stock.listAdjustments, label: 'Stock Adjustment History' },
   ],

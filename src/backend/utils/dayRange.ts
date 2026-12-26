@@ -12,6 +12,10 @@ export function toDayRange(days: { from?: string; to?: string }): DayRange {
   };
 }
 
+export function toClosedDayRange(from: string, to: string): Required<DayRange> {
+  return { startsAt: startOfDay(from), endsBefore: startOfNextDay(to) };
+}
+
 function startOfDay(isoDate: string): Date {
   return new Date(`${isoDate}T00:00:00`);
 }
