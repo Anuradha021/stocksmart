@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { DiscountType, PaymentMode, type ProductUnit, type SaleStatus } from '@prisma/client';
 import type { SaleEntity } from '../repositories/sale.repository';
+import { sumDecimals } from '../utils/decimal';
 import {
   idempotencyKeySchema,
   percentSchema,
@@ -47,6 +48,7 @@ export interface SaleItemResponseDto {
   taxRate: number;
   lineTotal: number;
   discountAmount: number;
+  returnedQty: number;
   batches: { batchNumber: string; qty: number }[];
 }
 
@@ -65,6 +67,7 @@ export interface SaleResponseDto {
   total: number;
   paymentMode: PaymentMode;
   status: SaleStatus;
+  cancellation: { by: string; at: string; reason: string } | null;
 }
 
 // Cost prices are left out on purpose: Staff can read bills but must not see the shop's profit.
@@ -85,6 +88,7 @@ export function toSaleResponse(sale: SaleEntity): SaleResponseDto {
     total: sale.total.toNumber(),
     paymentMode: sale.paymentMode,
     status: sale.status,
+    cancellation: toCancellationResponse(sale),
   };
 }
 
@@ -99,9 +103,19 @@ function toSaleItemResponse(item: SaleEntity['items'][number]): SaleItemResponse
     taxRate: item.taxRate.toNumber(),
     lineTotal: item.lineTotal.toNumber(),
     discountAmount: item.discountAmount.toNumber(),
+    returnedQty: sumDecimals(item.returnItems.map(({ quantity }) => quantity)).toNumber(),
     batches: item.allocations.map(({ batch, quantity }) => ({
       batchNumber: batch.batchNumber,
       qty: quantity.toNumber(),
     })),
+  };
+}
+
+function toCancellationResponse(sale: SaleEntity): SaleResponseDto['cancellation'] {
+  if (!sale.cancelledBy || !sale.cancelledAt || !sale.cancellationReason) return null;
+  return {
+    by: sale.cancelledBy.username,
+    at: sale.cancelledAt.toISOString(),
+    reason: sale.cancellationReason,
   };
 }

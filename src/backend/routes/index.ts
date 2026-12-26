@@ -28,7 +28,7 @@ export function createApiRouter(container: AppContainer): Router {
     '/purchase-returns',
     createPurchaseReturnRouter(container.purchaseReturnController, authenticate),
   );
-  apiRouter.use('/sales', createSaleRouter(container.saleController, authenticate));
+  apiRouter.use('/sales', createSaleRouter(container, authenticate));
   apiRouter.use('/stock', createStockRouter(container.stockController, authenticate));
   apiRouter.use('/settings', createSettingRouter(container.settingController, authenticate));
   apiRouter.use('/audit-logs', createAuditLogRouter(container.auditLogController, authenticate));
