@@ -20,6 +20,10 @@ export class InMemoryStockBatchRepository implements IStockBatchRepository {
     return batch;
   }
 
+  async findInStockForUpdate(productIds: string[]): Promise<StockBatchEntity[]> {
+    return [...this.batchesById.values()].filter((batch) => productIds.includes(batch.productId));
+  }
+
   async getSupplierId(_batchId: string): Promise<string> {
     return 'supplier-id';
   }

@@ -12,7 +12,7 @@ const TODAY = parseCalendarDay('2026-12-19');
 
 function sell(batches: SelectableBatch[], quantity: number, tracksExpiry = true) {
   const sellableBatches = createBatchSelection({ tracksExpiry }).selectSellable(batches, TODAY);
-  return allocateQuantity(sellableBatches, new Decimal(quantity)).map((allocation) => ({
+  return allocateQuantity('Milk 1L', sellableBatches, new Decimal(quantity)).map((allocation) => ({
     batchId: allocation.batchId,
     quantity: allocation.quantity.toNumber(),
   }));
@@ -80,7 +80,7 @@ describe('allocateQuantity', () => {
     expect(() => sell(batches, 8)).toThrow(
       expect.objectContaining({
         code: ErrorCode.INSUFFICIENT_STOCK,
-        details: { availableQuantity: 7, requestedQuantity: 8 },
+        details: { productName: 'Milk 1L', availableQuantity: 7, requestedQuantity: 8 },
       }),
     );
   });
