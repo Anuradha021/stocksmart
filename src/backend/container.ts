@@ -1,6 +1,7 @@
 import type { RequestHandler } from 'express';
 import { env } from './config/env';
 import { prisma } from './config/database';
+import { PrismaAlertRepository } from './repositories/alert.repository';
 import { PrismaAuditLogRepository, PrismaAuditLogSearchRepository } from './repositories/auditLog.repository';
 import { PrismaCategoryRepository } from './repositories/category.repository';
 import { PrismaProductRepository } from './repositories/product.repository';
@@ -8,6 +9,7 @@ import { PrismaPurchaseRepository } from './repositories/purchase.repository';
 import { PrismaPurchaseReturnRepository } from './repositories/purchaseReturn.repository';
 import { PrismaSaleRepository } from './repositories/sale.repository';
 import { PrismaSaleReturnRepository } from './repositories/saleReturn.repository';
+import { PrismaSalesStatisticsRepository } from './repositories/salesStatistics.repository';
 import { PrismaSettingRepository } from './repositories/setting.repository';
 import { PrismaStockAdjustmentRepository } from './repositories/stockAdjustment.repository';
 import { PrismaStockBatchRepository } from './repositories/stockBatch.repository';
@@ -16,7 +18,8 @@ import { PrismaUnitOfWork } from './repositories/unitOfWork';
 import { PrismaUserRepository } from './repositories/user.repository';
 import { BcryptPasswordHasher } from './security/passwordHasher';
 import { JwtTokenService } from './security/tokenService';
-import { SystemClock } from './utils/clock';
+import { SystemClock, type IClock } from './utils/clock';
+import { ConsoleLogger, type ILogger } from './utils/logger';
 import { AuditLogService } from './services/auditLog.service';
 import { AuditLogSearchService } from './services/auditLogSearch.service';
 import { AuthService } from './services/auth.service';
@@ -31,15 +34,36 @@ import { ExpiryWindowService } from '../inventory/expiryWindow.service';
 import { PurchaseService } from '../inventory/purchase.service';
 import { StockService } from '../inventory/stock.service';
 import { StockAdjustmentService } from '../inventory/stockAdjustment.service';
+import { AlertService } from '../alerts/alert.service';
+import { AlertCheckRunner } from '../alerts/alertCheckRunner';
+import { AlertReconciler } from '../alerts/alertReconciler';
+import { DeadStockCheck } from '../alerts/checks/deadStock.check';
+import { ExpiryCheck } from '../alerts/checks/expiry.check';
+import { ReorderCheck } from '../alerts/checks/reorder.check';
+import { StockLevelCheck } from '../alerts/checks/stockLevel.check';
+import {
+  createNotificationChannels,
+  NotificationChannel,
+} from '../alerts/notifications/notificationChannelFactory';
+import { StockLevelAlerts } from '../alerts/stockLevelAlerts';
+import { BatchStatusService } from '../inventory/batchStatus.service';
+import { DeadStockService } from '../inventory/deadStock.service';
+import { ProductActivityService } from '../inventory/productActivity.service';
+import { ReorderService } from '../inventory/reorder.service';
+import { SalesReportService } from '../reports/salesReport.service';
+import { StockReportService } from '../reports/stockReport.service';
+import { DailyChecks } from '../scheduler/dailyChecks';
 import { SaleCancellationService } from '../returns/saleCancellation.service';
 import { SaleReturnService } from '../returns/saleReturn.service';
 import { PurchaseReturnService } from '../returns/purchaseReturn.service';
+import { AlertController } from './controllers/alert.controller';
 import { AuditLogController } from './controllers/auditLog.controller';
 import { AuthController } from './controllers/auth.controller';
 import { CategoryController } from './controllers/category.controller';
 import { ProductController } from './controllers/product.controller';
 import { PurchaseController } from './controllers/purchase.controller';
 import { PurchaseReturnController } from './controllers/purchaseReturn.controller';
+import { ReportController } from './controllers/report.controller';
 import { SaleController } from './controllers/sale.controller';
 import { SaleReturnController } from './controllers/saleReturn.controller';
 import { SettingController } from './controllers/setting.controller';
@@ -62,6 +86,11 @@ export interface AppContainer {
   stockController: StockController;
   settingController: SettingController;
   auditLogController: AuditLogController;
+  alertController: AlertController;
+  reportController: ReportController;
+  // Used by server.ts to schedule the nightly run; tests call the API instead.
+  dailyChecks: DailyChecks;
+  logger: ILogger;
 }
 
 // The one place where concrete classes are chosen and wired together (composition root).
@@ -69,7 +98,12 @@ export interface AppContainer {
 export function createContainer(): AppContainer {
   const repositories = createRepositories();
   const services = createServices(repositories);
-  const stockServices = createStockServices(repositories, services.settingService);
+  const insightServices = createInsightServices(repositories, services);
+  const stockServices = createStockServices(
+    repositories,
+    services.settingService,
+    insightServices.stockLevelAlerts,
+  );
 
   return {
     authenticate: createAuthenticate(services.authService),
@@ -88,6 +122,13 @@ export function createContainer(): AppContainer {
     stockController: new StockController(stockServices.stockService, stockServices.stockAdjustmentService),
     settingController: new SettingController(services.settingService),
     auditLogController: new AuditLogController(services.auditLogSearchService),
+    alertController: new AlertController(insightServices.alertService, insightServices.dailyChecks),
+    reportController: new ReportController(
+      insightServices.salesReportService,
+      insightServices.stockReportService,
+    ),
+    dailyChecks: insightServices.dailyChecks,
+    logger: services.logger,
   };
 }
 
@@ -106,6 +147,8 @@ function createRepositories() {
     saleReturnRepository: new PrismaSaleReturnRepository(prisma),
     stockAdjustmentRepository: new PrismaStockAdjustmentRepository(prisma),
     stockBatchRepository: new PrismaStockBatchRepository(prisma),
+    alertRepository: new PrismaAlertRepository(prisma),
+    salesStatisticsRepository: new PrismaSalesStatisticsRepository(prisma),
   };
 }
 
@@ -138,12 +181,59 @@ function createServices(repositories: Repositories) {
     }),
     supplierService: new SupplierService(repositories.supplierRepository, auditLogService),
     settingService,
+    auditLogService,
     auditLogSearchService: new AuditLogSearchService(repositories.auditLogSearchRepository),
+    clock,
+    logger: new ConsoleLogger(),
   };
 }
 
-function createStockServices(repositories: Repositories, settingService: SettingService) {
-  const clock = new SystemClock();
+type Services = ReturnType<typeof createServices>;
+
+// Tests check alerts through the API, so they do not print them on the console.
+function chooseNotificationChannels(): NotificationChannel[] {
+  return env.NODE_ENV === 'test' ? [] : [NotificationChannel.CONSOLE];
+}
+
+function createInsightServices(repositories: Repositories, services: Services) {
+  const { stockBatchRepository, alertRepository, salesStatisticsRepository } = repositories;
+  const { settingService, clock, logger } = services;
+  const expiryWindowService = new ExpiryWindowService(settingService, clock);
+  const productActivityService = new ProductActivityService(
+    stockBatchRepository,
+    salesStatisticsRepository,
+    expiryWindowService,
+  );
+  const reorderService = new ReorderService(productActivityService, settingService);
+  const deadStockService = new DeadStockService(productActivityService, settingService);
+  const notificationChannels = createNotificationChannels(chooseNotificationChannels(), logger);
+  const alertReconciler = new AlertReconciler(alertRepository, notificationChannels, clock);
+  const stockLevelCheck = new StockLevelCheck(stockBatchRepository, expiryWindowService);
+  const alertChecks = [
+    stockLevelCheck,
+    new ExpiryCheck(stockBatchRepository, expiryWindowService),
+    new DeadStockCheck(deadStockService),
+    new ReorderCheck(reorderService),
+  ];
+
+  return {
+    stockLevelAlerts: new StockLevelAlerts(stockLevelCheck, alertReconciler, logger),
+    alertService: new AlertService(alertRepository, services.auditLogService, clock),
+    dailyChecks: new DailyChecks(
+      new BatchStatusService(stockBatchRepository, expiryWindowService),
+      new AlertCheckRunner(alertChecks, alertReconciler),
+    ),
+    salesReportService: new SalesReportService(salesStatisticsRepository, stockBatchRepository, clock),
+    stockReportService: new StockReportService(reorderService, deadStockService),
+  };
+}
+
+function createStockServices(
+  repositories: Repositories,
+  settingService: SettingService,
+  stockChangeListener: StockLevelAlerts,
+) {
+  const clock: IClock = new SystemClock();
   const unitOfWork = new PrismaUnitOfWork(prisma);
   const expiryWindowService = new ExpiryWindowService(settingService, clock);
   const { purchaseRepository, purchaseReturnRepository, stockAdjustmentRepository } = repositories;
@@ -154,6 +244,7 @@ function createStockServices(repositories: Repositories, settingService: Setting
       purchaseRepository,
       settingService,
       expiryWindowService,
+      stockChangeListener,
       clock,
     }),
     saleService: new SaleService({
@@ -161,6 +252,7 @@ function createStockServices(repositories: Repositories, settingService: Setting
       saleRepository: repositories.saleRepository,
       discountLimitService: new DiscountLimitService(settingService),
       expiryWindowService,
+      stockChangeListener,
       clock,
     }),
     saleReturnService: new SaleReturnService({

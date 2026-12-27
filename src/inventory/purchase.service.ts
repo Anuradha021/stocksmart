@@ -9,6 +9,7 @@ import {
   type PurchaseResponseDto,
 } from '../backend/dto/purchase.dto';
 import { BusinessRuleError, PossibleDuplicatePurchaseError } from '../backend/errors/AppError';
+import type { IStockChangeListener } from '../alerts/stockChangeListener';
 import type { AuditEntry } from '../backend/repositories/auditLog.repository';
 import type { IProductRepository } from '../backend/repositories/product.repository';
 import type {
@@ -33,6 +34,7 @@ export interface PurchaseServiceDependencies {
   purchaseRepository: IPurchaseRepository;
   settingService: SettingService;
   expiryWindowService: ExpiryWindowService;
+  stockChangeListener: IStockChangeListener;
   clock: IClock;
 }
 
@@ -45,7 +47,7 @@ export class PurchaseService {
     const expiryWindow = await expiryWindowService.getCurrentWindow();
     const duplicatesSince = await this.getDuplicateWindowStart();
 
-    return unitOfWork.run(async (repositories) => {
+    const purchase = await unitOfWork.run(async (repositories) => {
       const { supplierRepository, productRepository, purchaseRepository, auditLogRepository } = repositories;
       // Locking the supplier makes a double-clicked submission wait for the first one, so the
       // duplicate check below can see it.
@@ -60,6 +62,11 @@ export class PurchaseService {
       await auditLogRepository.create(toAuditEntry(userId, purchase));
       return purchase;
     });
+    // New stock can lift a product back above its limit, which resolves its low-stock alert.
+    await this.dependencies.stockChangeListener.onStockChanged(
+      newPurchase.items.map((item) => item.productId),
+    );
+    return purchase;
   }
 
   async listPurchases(pageQuery: PageQueryDto): Promise<PageResponseDto<PurchaseResponseDto>> {

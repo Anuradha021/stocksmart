@@ -1,12 +1,14 @@
 import { Router } from 'express';
 import type { AppContainer } from '../container';
 import { getHealth } from '../controllers/health.controller';
+import { createAlertRouter } from './alert.routes';
 import { createAuditLogRouter } from './auditLog.routes';
 import { createAuthRouter } from './auth.routes';
 import { createCategoryRouter } from './category.routes';
 import { createProductRouter } from './product.routes';
 import { createPurchaseRouter } from './purchase.routes';
 import { createPurchaseReturnRouter } from './purchaseReturn.routes';
+import { createReportRouter } from './report.routes';
 import { createSaleRouter } from './sale.routes';
 import { createSettingRouter } from './setting.routes';
 import { createStockRouter } from './stock.routes';
@@ -30,6 +32,8 @@ export function createApiRouter(container: AppContainer): Router {
   );
   apiRouter.use('/sales', createSaleRouter(container, authenticate));
   apiRouter.use('/stock', createStockRouter(container.stockController, authenticate));
+  apiRouter.use('/alerts', createAlertRouter(container.alertController, authenticate));
+  apiRouter.use('/reports', createReportRouter(container.reportController, authenticate));
   apiRouter.use('/settings', createSettingRouter(container.settingController, authenticate));
   apiRouter.use('/audit-logs', createAuditLogRouter(container.auditLogController, authenticate));
 

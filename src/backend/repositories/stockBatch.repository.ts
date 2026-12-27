@@ -29,8 +29,8 @@ export interface IStockBatchRepository {
   getSupplierId(batchId: string): Promise<string>;
   /** In selling order: earliest expiry first, then oldest received. */
   findByProduct(productId: string): Promise<StockBatchEntity[]>;
-  /** Every product, including inactive ones, with its batches that still hold stock. */
-  findProductsWithStock(): Promise<ProductWithStock[]>;
+  /** Every product (or only these), including inactive ones, with its batches that still hold stock. */
+  findProductsWithStock(productIds?: string[]): Promise<ProductWithStock[]>;
   updateStock(id: string, update: BatchStockUpdate): Promise<StockBatchEntity>;
 }
 
@@ -72,8 +72,12 @@ export class PrismaStockBatchRepository implements IStockBatchRepository {
     });
   }
 
-  findProductsWithStock(): Promise<ProductWithStock[]> {
-    return this.prisma.product.findMany({ include: WITH_STOCK, orderBy: { name: 'asc' } });
+  findProductsWithStock(productIds?: string[]): Promise<ProductWithStock[]> {
+    return this.prisma.product.findMany({
+      where: productIds && { id: { in: productIds } },
+      include: WITH_STOCK,
+      orderBy: { name: 'asc' },
+    });
   }
 
   updateStock(id: string, update: BatchStockUpdate): Promise<StockBatchEntity> {

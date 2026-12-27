@@ -16,8 +16,28 @@ describe('getMenuFor', () => {
     ]);
   });
 
-  it('gives an Auditor only read-only screens', () => {
-    expect(labelsFor(Role.AUDITOR)).toEqual(['Dashboard', 'Audit logs', 'Stock Adjustment History']);
+  it("gives an Auditor the doc's read-only Auditor menu", () => {
+    expect(labelsFor(Role.AUDITOR)).toEqual([
+      'Dashboard',
+      'Reports (Sales, Profit, GST)',
+      'Audit logs',
+      'Stock Adjustment History',
+    ]);
+  });
+
+  it("gives the Store Manager the doc's Manager menu, ending with Alerts and Reports", () => {
+    expect(labelsFor(Role.MANAGER)).toEqual([
+      'Dashboard',
+      'Manage Products and Categories',
+      'Manage Suppliers',
+      'Record Purchase / Purchase Return',
+      'View Stock and Batches',
+      'Sales / Billing',
+      'Returns and Cancellations',
+      'Stock Adjustment',
+      'Alerts',
+      'Reports',
+    ]);
   });
 
   it('gives only the Owner user management and settings', () => {

@@ -6,10 +6,10 @@ import type {
   StockBatchEntity,
 } from '../backend/repositories/stockBatch.repository';
 import { formatCalendarDay } from '../backend/utils/calendarDay';
-import { sumDecimals } from '../backend/utils/decimal';
 import { determineBatchStatus } from '../rules/batchStatus.rules';
-import { isExpired, type ExpiryWindow } from '../rules/expiry.rules';
+import type { ExpiryWindow } from '../rules/expiry.rules';
 import type { ExpiryWindowService } from './expiryWindow.service';
+import { getExpiredQuantity, getQuantityInStock } from './productStock';
 
 // Answers questions about stock; it never changes any.
 export class StockService {
@@ -34,9 +34,8 @@ export class StockService {
 }
 
 function toProductStock(product: ProductWithStock, today: Date): ProductStockResponseDto {
-  const expiredBatches = product.batches.filter((batch) => isExpired({ ...batch, product }, today));
-  const totalQuantity = sumDecimals(product.batches.map((batch) => batch.quantityRemaining));
-  const expiredQuantity = sumDecimals(expiredBatches.map((batch) => batch.quantityRemaining));
+  const totalQuantity = getQuantityInStock(product);
+  const expiredQuantity = getExpiredQuantity(product, today);
   return {
     productId: product.id,
     productCode: product.productCode,

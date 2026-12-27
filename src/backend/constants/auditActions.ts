@@ -23,6 +23,7 @@ export const AuditAction = {
   SALE_COMPLETED: 'SALE_COMPLETED',
   SALE_RETURNED: 'SALE_RETURNED',
   SALE_CANCELLED: 'SALE_CANCELLED',
+  ALERT_ACKNOWLEDGED: 'ALERT_ACKNOWLEDGED',
 } as const;
 
 export type AuditAction = (typeof AuditAction)[keyof typeof AuditAction];
@@ -38,6 +39,7 @@ export const AuditEntity = {
   STOCK_BATCH: 'STOCK_BATCH',
   SALE: 'SALE',
   SALE_RETURN: 'SALE_RETURN',
+  ALERT: 'ALERT',
 } as const;
 
 export type AuditEntity = (typeof AuditEntity)[keyof typeof AuditEntity];

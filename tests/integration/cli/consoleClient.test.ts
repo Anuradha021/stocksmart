@@ -137,4 +137,32 @@ describe('Console client', () => {
     expect(output).toContain('OK Added BREAD-400G Bread 400g');
     expect(output).toMatch(/BREAD-400G\s+Bread 400g\s+BAKERY\s+PACKET\s+Rs 45.00/);
   });
+
+  it('lets a manager see a low-stock alert on the dashboard, acknowledge it and open the sales report', async () => {
+    await createTestUser({ username: 'manager1', role: Role.MANAGER });
+    const milk = await createMilkProduct();
+    await stockProduct(milk, [{ batchNumber: 'A', quantity: 5, expiresOn: daysFromToday(30) }]);
+
+    const { output } = await runConsole([
+      ...logInAs('manager1'),
+      'Alerts',
+      'Run alert checks now',
+      'Acknowledge',
+      'LOW_STOCK',
+      BACK,
+      'Dashboard',
+      'Reports',
+      'Sales report',
+      '',
+      '',
+      BACK,
+      BACK,
+      EXIT,
+    ]);
+
+    expect(output).toContain('OK 1 new alerts, 0 resolved');
+    expect(output).toContain('OK Acknowledged: Milk 1L is low on stock: 5 PACKET left (limit 10)');
+    expect(output).toContain('Low or out of stock: 1');
+    expect(output).toMatch(/0 bills, Rs 0.00/);
+  });
 });

@@ -9,9 +9,13 @@ export function ensureQuantityFitsUnit(
   product: { name: string; unit: ProductUnit },
   quantity: Decimal,
 ): void {
-  if (quantity.isInteger() || UNITS_WITH_FRACTIONS.includes(product.unit)) return;
+  if (quantity.isInteger() || allowsFractionalQuantity(product.unit)) return;
   throw new BusinessRuleError(
     ErrorCode.FRACTIONAL_QUANTITY_NOT_ALLOWED,
     `"${product.name}" is counted in ${product.unit}, so the quantity ${quantity} must be a whole number`,
   );
+}
+
+export function allowsFractionalQuantity(unit: ProductUnit): boolean {
+  return UNITS_WITH_FRACTIONS.includes(unit);
 }

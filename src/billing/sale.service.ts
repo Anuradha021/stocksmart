@@ -12,6 +12,7 @@ import type {
 import type { IUnitOfWork } from '../backend/repositories/unitOfWork';
 import type { IClock } from '../backend/utils/clock';
 import { Decimal } from '../backend/utils/decimal';
+import type { IStockChangeListener } from '../alerts/stockChangeListener';
 import type { ExpiryWindowService } from '../inventory/expiryWindow.service';
 import { calculateBill, type BillTotals } from './billCalculator';
 import type { DiscountLimitService } from './discounts/discountLimit.service';
@@ -22,6 +23,7 @@ export interface SaleServiceDependencies {
   saleRepository: ISaleRepository;
   discountLimitService: DiscountLimitService;
   expiryWindowService: ExpiryWindowService;
+  stockChangeListener: IStockChangeListener;
   clock: IClock;
 }
 
@@ -40,7 +42,7 @@ export class SaleService {
     const expiryWindow = await expiryWindowService.getCurrentWindow();
     const { type, value } = newSale.discount;
 
-    return unitOfWork.run(async (repositories) => {
+    const sale = await unitOfWork.run(async (repositories) => {
       const { saleRepository, auditLogRepository } = repositories;
       await ensureNotSubmittedBefore(saleRepository, newSale.idempotencyKey);
       const lines = await sellItems(repositories, newSale.items, expiryWindow);
@@ -55,6 +57,9 @@ export class SaleService {
       await auditLogRepository.create(toAuditEntry(seller.id, sale));
       return sale;
     });
+    // After the transaction, so the check sees the saved stock (the doc: "low-stock alert is raised").
+    await this.dependencies.stockChangeListener.onStockChanged(newSale.items.map((item) => item.productId));
+    return sale;
   }
 
   // Staff sees only the bills they made; everyone else sees all bills.
