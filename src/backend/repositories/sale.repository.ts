@@ -1,4 +1,4 @@
-import type { DiscountType, PaymentMode, Prisma } from '@prisma/client';
+import type { DiscountType, PaymentMode, Prisma, SaleStatus } from '@prisma/client';
 import type { DatabaseClient } from '../config/database';
 import { NotFoundError } from '../errors/AppError';
 import type { Decimal } from '../utils/decimal';
@@ -13,8 +13,9 @@ const IDEMPOTENCY_LOCK_ID = 4002;
 
 const WITH_DETAILS = {
   soldBy: true,
+  cancelledBy: true,
   items: {
-    include: { product: true, allocations: { include: { batch: true } } },
+    include: { product: true, allocations: { include: { batch: true } }, returnItems: true },
     orderBy: { product: { name: 'asc' } },
   },
 } as const satisfies Prisma.SaleInclude;
@@ -47,6 +48,12 @@ export interface NewSaleRecord {
   items: NewSaleItemRecord[];
 }
 
+export interface SaleCancellation {
+  cancelledById: string;
+  cancelledAt: Date;
+  cancellationReason: string;
+}
+
 export interface SaleFilters {
   soldById?: string;
 }
@@ -66,6 +73,10 @@ export interface ISaleRepository {
   /** Throws NotFoundError when there is no such sale. */
   getById(id: string): Promise<SaleEntity>;
   findPage(filters: SaleFilters, pageRequest: PageRequest): Promise<EntityPage<SaleEntity>>;
+  /** Locks the sale until the transaction ends, so two returns of one bill wait for each other. */
+  getByIdForUpdate(id: string): Promise<SaleEntity>;
+  updateStatus(id: string, status: SaleStatus): Promise<void>;
+  cancel(id: string, cancellation: SaleCancellation): Promise<SaleEntity>;
 }
 
 export class PrismaSaleRepository implements ISaleRepository {
@@ -115,6 +126,23 @@ export class PrismaSaleRepository implements ISaleRepository {
     const sale = await this.prisma.sale.findUnique({ where: { id }, include: WITH_DETAILS });
     if (!sale) throw new NotFoundError(`Sale with id ${id} not found`);
     return sale;
+  }
+
+  async getByIdForUpdate(id: string): Promise<SaleEntity> {
+    await this.prisma.$queryRaw`SELECT "id" FROM "Sale" WHERE "id" = ${id}::uuid FOR UPDATE`;
+    return this.getById(id);
+  }
+
+  async updateStatus(id: string, status: SaleStatus): Promise<void> {
+    await this.prisma.sale.update({ where: { id }, data: { status } });
+  }
+
+  cancel(id: string, cancellation: SaleCancellation): Promise<SaleEntity> {
+    return this.prisma.sale.update({
+      where: { id },
+      data: { ...cancellation, status: 'CANCELLED' },
+      include: WITH_DETAILS,
+    });
   }
 
   async findPage(filters: SaleFilters, pageRequest: PageRequest): Promise<EntityPage<SaleEntity>> {

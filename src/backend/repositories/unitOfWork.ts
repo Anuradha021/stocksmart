@@ -8,6 +8,7 @@ import {
   PrismaStockAdjustmentRepository,
   type IStockAdjustmentRepository,
 } from './stockAdjustment.repository';
+import { PrismaSaleReturnRepository, type ISaleReturnRepository } from './saleReturn.repository';
 import { PrismaSaleRepository, type ISaleRepository } from './sale.repository';
 import { PrismaStockBatchRepository, type IStockBatchRepository } from './stockBatch.repository';
 import { PrismaSupplierRepository, type ISupplierRepository } from './supplier.repository';
@@ -18,6 +19,7 @@ export interface TransactionRepositories {
   purchaseRepository: IPurchaseRepository;
   purchaseReturnRepository: IPurchaseReturnRepository;
   saleRepository: ISaleRepository;
+  saleReturnRepository: ISaleReturnRepository;
   stockAdjustmentRepository: IStockAdjustmentRepository;
   stockBatchRepository: IStockBatchRepository;
   supplierRepository: ISupplierRepository;
@@ -44,6 +46,7 @@ function createRepositoriesFor(transaction: DatabaseClient): TransactionReposito
     purchaseRepository: new PrismaPurchaseRepository(transaction),
     purchaseReturnRepository: new PrismaPurchaseReturnRepository(transaction),
     saleRepository: new PrismaSaleRepository(transaction),
+    saleReturnRepository: new PrismaSaleReturnRepository(transaction),
     stockAdjustmentRepository: new PrismaStockAdjustmentRepository(transaction),
     stockBatchRepository: new PrismaStockBatchRepository(transaction),
     supplierRepository: new PrismaSupplierRepository(transaction),
