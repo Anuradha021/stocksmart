@@ -4,7 +4,9 @@ import { isDatabaseReachable, disconnectDatabase } from './backend/config/databa
 
 async function start(): Promise<void> {
   if (!(await isDatabaseReachable())) {
-    console.error('Could not connect to the database. Check DATABASE_URL in .env and that PostgreSQL is running.');
+    console.error(
+      'Could not connect to the database. Check DATABASE_URL in .env and that PostgreSQL is running.',
+    );
     process.exit(1);
   }
 

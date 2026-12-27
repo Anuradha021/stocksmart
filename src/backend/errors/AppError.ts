@@ -1,3 +1,5 @@
+import { ErrorCode } from '../constants/errorCodes';
+
 /**
  * Base class for all expected (business / client) errors.
  * Services throw these; the central error handler turns them into HTTP responses.
@@ -29,6 +31,21 @@ export class UnauthorizedError extends AppError {
 export class ForbiddenError extends AppError {
   constructor(message = 'You do not have permission to perform this action') {
     super(403, 'FORBIDDEN', message);
+  }
+}
+
+export class PasswordChangeRequiredError extends AppError {
+  constructor() {
+    super(403, ErrorCode.PASSWORD_CHANGE_REQUIRED, 'You must change your password before continuing');
+  }
+}
+
+// 423 Locked: the credentials may be right, but the account is temporarily blocked.
+export class AccountLockedError extends AppError {
+  constructor(lockedUntil: Date) {
+    super(423, ErrorCode.ACCOUNT_LOCKED, 'Too many failed login attempts. Try again later.', {
+      lockedUntil: lockedUntil.toISOString(),
+    });
   }
 }
 
