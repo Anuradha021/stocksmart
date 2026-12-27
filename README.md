@@ -28,8 +28,12 @@ createdb stocksmart_test   # automated tests
 npm install
 cp .env.example .env        # then edit DATABASE_URL and JWT_SECRET
 cp .env.example .env.test   # set NODE_ENV=test and DATABASE_URL=.../stocksmart_test
-npx prisma generate
+npm run prisma:migrate       # create the tables
+npm run prisma:migrate:test  # same for the test database
+npm run db:seed              # categories, default settings and the first Owner
 ```
+
+The seed creates the Owner from `SEED_OWNER_*` in `.env`. That Owner must change the password at first login.
 
 ### 4. Run
 
@@ -38,11 +42,25 @@ npm run dev                         # API with auto-reload on http://localhost:3
 curl http://localhost:3000/health   # → {"status":"ok","database":"up",...}
 ```
 
+### 5. Use the console client
+
+Keep the server running, and in a second terminal:
+
+```bash
+npm run cli                                      # talks to http://localhost:3000/api
+npm run cli -- --api http://other-host:3000/api  # or to another server
+```
+
+Log in with your username and password; the menu depends on your role. Use the arrow keys and Enter
+to choose, `[B] Back` (or type `b`) to go back, and `[L] Logout` to log out. Type `b` at the login
+screen to quit.
+
 ## Scripts
 
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Start the API with auto-reload |
+| `npm run cli` | Start the console client (the API must be running) |
 | `npm run build` / `npm start` | Compile to `dist/` and run the compiled build |
 | `npm test` | Run all tests (uses the `stocksmart_test` database) |
 | `npm run test:coverage` | Run tests with a coverage report |
@@ -51,6 +69,54 @@ curl http://localhost:3000/health   # → {"status":"ok","database":"up",...}
 | `npm run prisma:migrate` | Create and apply a migration to the dev database |
 | `npm run prisma:migrate:test` | Apply migrations to the test database |
 | `npm run prisma:studio` | Open a browser view of the database |
+| `npm run db:seed` | Create categories, default settings and the first Owner (safe to re-run) |
+
+## API (so far)
+
+| Method & path | Who | Purpose |
+| --- | --- | --- |
+| `POST /api/auth/login` | anyone | Returns `{ token, mustChangePassword, user }`; 5 wrong passwords lock the account for 15 minutes (423) |
+| `POST /api/auth/logout` | all roles | Invalidates the current token |
+| `PUT /api/auth/change-password` | all roles | Returns a new token |
+| `GET /api/auth/me` | all roles | Current user profile (extra endpoint for the console dashboard) |
+| `POST /api/users` | Owner | Create a Manager, Staff or Auditor account with a temporary password |
+| `GET /api/users` | Owner | List accounts |
+| `PUT /api/users/:id` | Owner | Update a user's name or role |
+| `PATCH /api/users/:id/deactivate` | Owner | Deactivate a user; existing tokens stop working |
+| `POST /api/users/:id/reset-password` | Owner | New temporary password; also unlocks the account |
+| `GET /api/categories` | all roles | List categories |
+| `POST /api/categories` | Owner, Manager | Add a category with its default tax rate and expiry tracking |
+| `PUT /api/categories/:id` | Owner, Manager | Update a category; existing products keep their own values |
+| `GET /api/products` | all roles | List products; filters: `search` (name or code), `category`, `status` |
+| `GET /api/products/:id` | all roles | One product |
+| `POST /api/products` | Owner, Manager | Add a product; `taxRate`, `tracksExpiry` and `lowStockLimit` are optional |
+| `PUT /api/products/:id` | Owner, Manager | Update any product fields; the audit log keeps old and new values |
+| `PATCH /api/products/:id/deactivate` | Owner, Manager | Deactivate a product; it stays visible |
+| `GET /api/suppliers` | Owner, Manager, Auditor | List suppliers |
+| `POST /api/suppliers` | Owner, Manager | Add a supplier |
+| `PUT /api/suppliers/:id` | Owner, Manager | Update a supplier |
+| `PATCH /api/suppliers/:id/deactivate` | Owner, Manager | Deactivate a supplier |
+| `GET /api/suppliers/:id/history` | Owner, Manager, Auditor | Purchases, returns and cost-price history |
+| `POST /api/purchases` | Owner, Manager | Record a purchase; each item becomes a stock batch. A likely duplicate answers 409 until `confirmDuplicate: true` is sent |
+| `GET /api/purchases` | Owner, Manager, Auditor | List purchases, newest first (`page`, `pageSize`) |
+| `GET /api/purchases/:id` | Owner, Manager, Auditor | One purchase with its items and batch ids |
+| `POST /api/purchase-returns` | Owner, Manager | Return stock of one batch to its supplier |
+| `GET /api/purchase-returns` | Owner, Manager, Auditor | List purchase returns (`page`, `pageSize`) |
+| `GET /api/stock` | all roles | Total, sellable and expired quantity of every product |
+| `GET /api/stock/:productId/batches` | Owner, Manager, Auditor | Batches of a product, in selling order |
+| `POST /api/stock/adjustments` | Owner, Manager | Write off (negative) or correct stock of a batch, with a reason |
+| `GET /api/stock/adjustments` | Owner, Manager, Auditor | Adjustment history (`page`, `pageSize`) |
+| `POST /api/sales` | Owner, Manager, Staff | Create a bill; `discount` is optional (`PERCENT`, `FLAT`, `EXPIRY_CLEARANCE`) and limited by role |
+| `GET /api/sales` | all roles | List bills, newest first (`page`, `pageSize`); Staff sees only own bills |
+| `GET /api/sales/:id` | all roles | One bill with GST breakup |
+| `POST /api/sales/:id/returns` | Owner, Manager, Staff (same-day bills) | Return items; sellable items go back to their batch, others are written off |
+| `GET /api/sales/:id/returns` | all roles | Returns of one bill |
+| `POST /api/sales/:id/cancel` | Owner, Manager | Cancel a bill without returns; stock goes back to the same batches |
+| `GET /api/settings` | Owner | All settings |
+| `PUT /api/settings` | Owner | Change one or more settings |
+| `GET /api/audit-logs` | Owner, Auditor | Search; filters: `userId`, `entity`, `entityId`, `from`, `to` (YYYY-MM-DD), `page`, `pageSize` |
+
+Send the token as `Authorization: Bearer <token>`.
 
 ## Project structure
 
