@@ -1,4 +1,5 @@
-import { ProductStatus, type Prisma, type PrismaClient, type ProductUnit } from '@prisma/client';
+import { ProductStatus, type Prisma, type ProductUnit } from '@prisma/client';
+import type { DatabaseClient } from '../config/database';
 import { NotFoundError } from '../errors/AppError';
 import { rejectDuplicate } from './databaseErrors';
 
@@ -37,7 +38,7 @@ export interface IProductRepository {
 }
 
 export class PrismaProductRepository implements IProductRepository {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(private readonly prisma: DatabaseClient) {}
 
   async getById(id: string): Promise<ProductEntity> {
     const product = await this.prisma.product.findUnique({ where: { id }, include: WITH_CATEGORY });

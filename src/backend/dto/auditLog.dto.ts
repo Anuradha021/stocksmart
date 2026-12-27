@@ -2,20 +2,15 @@ import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
 import { AuditEntity } from '../constants/auditActions';
 import type { AuditLogEntity } from '../repositories/auditLog.repository';
+import { pageQuerySchema, type PageResponseDto } from './common.dto';
 
-const DEFAULT_PAGE_SIZE = 50;
-const MAX_PAGE_SIZE = 200;
-const MAX_PAGE = 10_000;
-
-export const searchAuditLogsQuerySchema = z
-  .object({
+export const searchAuditLogsQuerySchema = pageQuerySchema
+  .extend({
     userId: z.uuid('userId must be a valid UUID').optional(),
     entity: z.enum(AuditEntity).optional(),
     entityId: z.string().min(1).optional(),
     from: z.iso.date('from must be a date like 2026-12-18').optional(),
     to: z.iso.date('to must be a date like 2026-12-18').optional(),
-    page: z.coerce.number().int().min(1).max(MAX_PAGE).default(1),
-    pageSize: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).default(DEFAULT_PAGE_SIZE),
   })
   .refine(({ from, to }) => !from || !to || from <= to, {
     message: 'from must not be later than to',
@@ -37,12 +32,7 @@ export interface AuditLogResponseDto {
   createdAt: string;
 }
 
-export interface AuditLogPageResponseDto {
-  entries: AuditLogResponseDto[];
-  page: number;
-  pageSize: number;
-  totalEntries: number;
-}
+export type AuditLogPageResponseDto = PageResponseDto<AuditLogResponseDto>;
 
 export function toAuditLogResponse(auditLog: AuditLogEntity): AuditLogResponseDto {
   return {

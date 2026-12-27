@@ -1,4 +1,5 @@
-import type { Prisma, PrismaClient, Supplier } from '@prisma/client';
+import type { Prisma, Supplier } from '@prisma/client';
+import type { DatabaseClient } from '../config/database';
 import { NotFoundError } from '../errors/AppError';
 
 export type SupplierEntity = Supplier;
@@ -26,6 +27,8 @@ export interface NewSupplierRecord {
 export interface ISupplierRepository {
   /** Throws NotFoundError when there is no such supplier. */
   getById(id: string): Promise<SupplierEntity>;
+  /** Makes other transactions that lock the same supplier wait; only useful inside a transaction. */
+  getByIdForUpdate(id: string): Promise<SupplierEntity>;
   /** Throws NotFoundError when there is no such supplier. */
   getWithHistory(id: string): Promise<SupplierWithHistory>;
   findAll(): Promise<SupplierEntity[]>;
@@ -35,12 +38,17 @@ export interface ISupplierRepository {
 }
 
 export class PrismaSupplierRepository implements ISupplierRepository {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(private readonly prisma: DatabaseClient) {}
 
   async getById(id: string): Promise<SupplierEntity> {
     const supplier = await this.prisma.supplier.findUnique({ where: { id } });
     if (!supplier) throw supplierNotFound(id);
     return supplier;
+  }
+
+  async getByIdForUpdate(id: string): Promise<SupplierEntity> {
+    await this.prisma.$queryRaw`SELECT "id" FROM "Supplier" WHERE "id" = ${id}::uuid FOR UPDATE`;
+    return this.getById(id);
   }
 
   async getWithHistory(id: string): Promise<SupplierWithHistory> {

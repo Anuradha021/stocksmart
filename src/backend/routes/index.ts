@@ -5,7 +5,10 @@ import { createAuditLogRouter } from './auditLog.routes';
 import { createAuthRouter } from './auth.routes';
 import { createCategoryRouter } from './category.routes';
 import { createProductRouter } from './product.routes';
+import { createPurchaseRouter } from './purchase.routes';
+import { createPurchaseReturnRouter } from './purchaseReturn.routes';
 import { createSettingRouter } from './setting.routes';
+import { createStockRouter } from './stock.routes';
 import { createSupplierRouter } from './supplier.routes';
 import { createUserRouter } from './user.routes';
 
@@ -19,6 +22,12 @@ export function createApiRouter(container: AppContainer): Router {
   apiRouter.use('/categories', createCategoryRouter(container.categoryController, authenticate));
   apiRouter.use('/products', createProductRouter(container.productController, authenticate));
   apiRouter.use('/suppliers', createSupplierRouter(container.supplierController, authenticate));
+  apiRouter.use('/purchases', createPurchaseRouter(container.purchaseController, authenticate));
+  apiRouter.use(
+    '/purchase-returns',
+    createPurchaseReturnRouter(container.purchaseReturnController, authenticate),
+  );
+  apiRouter.use('/stock', createStockRouter(container.stockController, authenticate));
   apiRouter.use('/settings', createSettingRouter(container.settingController, authenticate));
   apiRouter.use('/audit-logs', createAuditLogRouter(container.auditLogController, authenticate));
 

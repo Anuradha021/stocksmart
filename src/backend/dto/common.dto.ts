@@ -41,6 +41,43 @@ export const stockLevelSchema = z
   .max(MAX_STOCK_QUANTITY)
   .multipleOf(SMALLEST_QUANTITY_STEP, 'Must have at most 3 decimal places');
 
+// One delivery or correction is never this large; the limit catches typing mistakes.
+const MAX_QUANTITY_PER_ENTRY = 1_000_000;
+
+export const positiveQuantitySchema = z
+  .number()
+  .positive('Must be greater than zero')
+  .max(MAX_QUANTITY_PER_ENTRY)
+  .multipleOf(SMALLEST_QUANTITY_STEP, 'Must have at most 3 decimal places');
+
+export const quantityChangeSchema = z
+  .number()
+  .min(-MAX_QUANTITY_PER_ENTRY)
+  .max(MAX_QUANTITY_PER_ENTRY)
+  .multipleOf(SMALLEST_QUANTITY_STEP, 'Must have at most 3 decimal places')
+  .refine((change) => change !== 0, 'Must not be zero');
+
+const NOTE_MAX_LENGTH = 300;
+export const noteSchema = z.string().trim().min(1).max(NOTE_MAX_LENGTH).optional();
+
+const DEFAULT_PAGE_SIZE = 50;
+const MAX_PAGE_SIZE = 200;
+const MAX_PAGE = 10_000;
+
+export const pageQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).max(MAX_PAGE).default(1),
+  pageSize: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).default(DEFAULT_PAGE_SIZE),
+});
+
+export type PageQueryDto = z.infer<typeof pageQuerySchema>;
+
+export interface PageResponseDto<Entry> {
+  entries: Entry[];
+  page: number;
+  pageSize: number;
+  totalEntries: number;
+}
+
 export const leadDaysSchema = z.number().int('Must be a whole number').min(0).max(MAX_LEAD_DAYS);
 
 export const AT_LEAST_ONE_FIELD_MESSAGE = 'Provide at least one field to update';
