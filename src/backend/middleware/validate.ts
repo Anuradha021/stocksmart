@@ -1,4 +1,4 @@
-import type { RequestHandler } from 'express';
+import type { RequestHandler, Response } from 'express';
 import type { ZodType } from 'zod';
 import { ValidationError } from '../errors/AppError';
 
@@ -38,4 +38,10 @@ export function validate(schemas: RequestSchemas): RequestHandler {
     res.locals.validated = validated;
     next();
   };
+}
+
+// Express 5 re-parses req.query on every read, so the parsed version (with numbers
+// converted and defaults filled in) has to come from here.
+export function getValidatedQuery<Query>(res: Response): Query {
+  return res.locals.validated.query as Query;
 }
