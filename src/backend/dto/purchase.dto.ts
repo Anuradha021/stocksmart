@@ -1,10 +1,9 @@
 import { z } from 'zod';
 import type { PurchaseEntity } from '../repositories/purchase.repository';
 import { formatCalendarDay, parseCalendarDay } from '../utils/calendarDay';
-import { positiveMoneySchema, positiveQuantitySchema } from './common.dto';
+import { idempotencyKeySchema, positiveMoneySchema, positiveQuantitySchema } from './common.dto';
 
 const BATCH_NUMBER_MAX_LENGTH = 50;
-const IDEMPOTENCY_KEY_MAX_LENGTH = 100;
 const MAX_ITEMS_PER_PURCHASE = 100;
 
 const purchaseItemSchema = z.object({
@@ -30,8 +29,7 @@ export const createPurchaseSchema = z.object({
   items: z.array(purchaseItemSchema).min(1, 'Add at least one item').max(MAX_ITEMS_PER_PURCHASE),
   // Set to true after the user has seen the duplicate warning and still wants to save.
   confirmDuplicate: z.boolean().default(false),
-  // A client sends the same key when it retries, so a retry is never saved twice.
-  idempotencyKey: z.string().trim().min(1).max(IDEMPOTENCY_KEY_MAX_LENGTH).optional(),
+  idempotencyKey: idempotencyKeySchema,
 });
 
 export type CreatePurchaseDto = z.infer<typeof createPurchaseSchema>;
