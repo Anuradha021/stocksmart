@@ -1,7 +1,8 @@
 import { Role } from '@prisma/client';
 import type TestAgent from 'supertest/lib/agent';
 import { createApp } from '../../src/app';
-import { disconnectDatabase } from '../../src/backend/config/database';
+import { disconnectDatabase, prisma } from '../../src/backend/config/database';
+import { parseCalendarDay } from '../../src/backend/utils/calendarDay';
 import { createClientFor } from '../helpers/api';
 import { createMilkProduct } from '../helpers/catalogue';
 import { resetDatabase } from '../helpers/database';
@@ -34,6 +35,21 @@ async function sellMilkFromTwoBatches() {
   return { product, client };
 }
 
+// One batch of milk (cost Rs 48, sold at Rs 60 incl. 5% GST) so the profit numbers are easy to follow.
+async function sellThreeMilkFromOneBatch() {
+  const product = await createMilkProduct();
+  await stockProduct(product, [{ batchNumber: 'A', quantity: 20, expiresOn: daysFromToday(10) }]);
+  const { client } = await createClientFor(app, Role.MANAGER);
+  const bill = await sell(client, product.id, 3);
+  return { client, saleItemId: bill.items[0].saleItemId as string, billId: bill.id as string };
+}
+
+function returnOneUnit(client: TestAgent, saleId: string, saleItemId: string) {
+  return client.post(`/api/sales/${saleId}/returns`).send({
+    items: [{ saleItemId, quantity: 1, reason: 'NOT_NEEDED' }],
+  });
+}
+
 describe('GET /api/reports/profit', () => {
   it('S50: uses the cost price of each batch actually sold, after the discount', async () => {
     const { client } = await sellMilkFromTwoBatches();
@@ -55,6 +71,102 @@ describe('GET /api/reports/profit', () => {
     const response = await client.get('/api/reports/profit');
 
     expect(response.body.products[0].quantitySold).toBe(8);
+  });
+
+  it('keeps the cost of a written-off return, so goods the shop lost still count against profit', async () => {
+    const { client, saleItemId, billId } = await sellThreeMilkFromOneBatch();
+    await prisma.stockBatch.updateMany({ data: { expiryDate: parseCalendarDay(daysFromToday(-1)) } });
+
+    const returnResponse = await returnOneUnit(client, billId, saleItemId);
+    const response = await client.get('/api/reports/profit');
+
+    expect(returnResponse.body.items[0].outcome).toBe('WRITTEN_OFF');
+    expect(response.body).toMatchObject({ revenue: 114.29, cost: 144, profit: -29.71 });
+    expect(response.body.products[0].quantitySold).toBe(2);
+  });
+
+  it('drops the cost of a restocked return, which went back into stock', async () => {
+    const { client, saleItemId, billId } = await sellThreeMilkFromOneBatch();
+
+    const returnResponse = await returnOneUnit(client, billId, saleItemId);
+    const response = await client.get('/api/reports/profit');
+
+    expect(returnResponse.body.items[0].outcome).toBe('RESTOCKED');
+    expect(response.body).toMatchObject({ revenue: 114.29, cost: 96, profit: 18.29 });
+    expect(response.body.products[0].quantitySold).toBe(2);
+  });
+
+  it('removes a restocked unit at its own batch cost, not the line average', async () => {
+    const product = await createMilkProduct();
+    await stockProduct(product, [
+      { batchNumber: 'A', quantity: 5, expiresOn: daysFromToday(5), costPrice: 40 },
+      { batchNumber: 'B', quantity: 20, expiresOn: daysFromToday(20), costPrice: 45 },
+    ]);
+    const { client } = await createClientFor(app, Role.MANAGER);
+    const bill = await sell(client, product.id, 8);
+
+    // The last unit sold came from Batch B (cost Rs 45), so cost drops by exactly 45: 335 - 45 = 290.
+    const returnResponse = await returnOneUnit(client, bill.id, bill.items[0].saleItemId);
+    const response = await client.get('/api/reports/profit');
+
+    expect(returnResponse.body.items[0]).toMatchObject({ outcome: 'RESTOCKED', batchNumber: 'B' });
+    expect(response.body).toMatchObject({ revenue: 400, cost: 290, profit: 110 });
+  });
+});
+
+describe('a return counts in the month it happens, not the month of the sale', () => {
+  const NOVEMBER = { from: '2026-11-01', to: '2026-11-30' };
+  const DECEMBER = { from: '2026-12-01', to: '2026-12-31' };
+
+  // Sells 10 milk (Rs 600) in November, then returns 4 of them in December.
+  async function sellInNovemberReturnInDecember() {
+    const product = await createMilkProduct();
+    await stockProduct(product, [{ batchNumber: 'A', quantity: 20, expiresOn: daysFromToday(60) }]);
+    const { client } = await createClientFor(app, Role.MANAGER);
+    const bill = await sell(client, product.id, 10);
+    await client
+      .post(`/api/sales/${bill.id}/returns`)
+      .send({ items: [{ saleItemId: bill.items[0].saleItemId, quantity: 4, reason: 'NOT_NEEDED' }] });
+
+    await prisma.sale.update({ where: { id: bill.id }, data: { saleDate: new Date('2026-11-15T10:00:00') } });
+    await prisma.saleReturn.updateMany({ data: { returnDate: new Date('2026-12-15T10:00:00') } });
+    return client;
+  }
+
+  it('leaves November sales untouched by a December return', async () => {
+    const client = await sellInNovemberReturnInDecember();
+
+    const november = await client.get('/api/reports/sales').query(NOVEMBER);
+
+    expect(november.body).toMatchObject({ billCount: 1, salesAmount: 600 });
+    expect(november.body.products[0].quantitySold).toBe(10);
+  });
+
+  it('keeps the finished month profit stable after a later return, for GST filing', async () => {
+    const client = await sellInNovemberReturnInDecember();
+
+    const november = await client.get('/api/reports/profit').query(NOVEMBER);
+
+    expect(november.body).toMatchObject({ revenue: 571.43, cost: 480, profit: 91.43 });
+  });
+
+  it('subtracts the refund in December, the month the return happened', async () => {
+    const client = await sellInNovemberReturnInDecember();
+
+    const december = await client.get('/api/reports/sales').query(DECEMBER);
+
+    expect(december.body.salesAmount).toBe(-240);
+    expect(december.body.products[0].quantitySold).toBe(-4);
+  });
+
+  it('keeps the finished month GST on the full sale, ignoring the later return', async () => {
+    const client = await sellInNovemberReturnInDecember();
+
+    const november = await client.get('/api/reports/gst-summary').query(NOVEMBER);
+
+    expect(november.body.rates).toEqual([
+      { taxRate: 5, salesAmount: 600, taxableValue: 571.42, cgst: 14.29, sgst: 14.29, totalTax: 28.58 },
+    ]);
   });
 });
 
