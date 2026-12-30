@@ -17,6 +17,9 @@ const envSchema = z.object({
     .default('8h'),
   // Lower rounds make tests fast; production keeps the secure default.
   BCRYPT_SALT_ROUNDS: z.coerce.number().int().min(4).max(15).default(10),
+  // Caps login attempts per IP, so one caller cannot brute-force or keep an account locked.
+  LOGIN_RATE_LIMIT_WINDOW_MINUTES: z.coerce.number().int().positive().default(15),
+  LOGIN_RATE_LIMIT_MAX_ATTEMPTS: z.coerce.number().int().positive().default(10),
   SEED_OWNER_USERNAME: z.string().min(3).optional(),
   SEED_OWNER_PASSWORD: z.string().min(8).optional(),
   SEED_OWNER_NAME: z.string().min(1).optional(),

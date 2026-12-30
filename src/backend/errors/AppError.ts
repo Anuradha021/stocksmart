@@ -40,18 +40,16 @@ export class PasswordChangeRequiredError extends AppError {
   }
 }
 
-// 423 Locked: the credentials may be right, but the account is temporarily blocked.
-export class AccountLockedError extends AppError {
-  constructor(lockedUntil: Date) {
-    super(423, ErrorCode.ACCOUNT_LOCKED, 'Too many failed login attempts. Try again later.', {
-      lockedUntil: lockedUntil.toISOString(),
-    });
-  }
-}
-
 export class NotFoundError extends AppError {
   constructor(message = 'Resource not found') {
     super(404, 'NOT_FOUND', message);
+  }
+}
+
+// 429: too many requests from one caller in a short time, e.g. repeated login attempts.
+export class TooManyRequestsError extends AppError {
+  constructor(message = 'Too many attempts. Please wait a while and try again.') {
+    super(429, ErrorCode.RATE_LIMIT_EXCEEDED, message);
   }
 }
 

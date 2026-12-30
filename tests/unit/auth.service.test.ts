@@ -5,7 +5,7 @@ import { JwtTokenService } from '../../src/backend/security/tokenService';
 import { AuditAction } from '../../src/backend/constants/auditActions';
 import { ErrorCode } from '../../src/backend/constants/errorCodes';
 import { SettingKey } from '../../src/backend/constants/settings';
-import { AccountLockedError, BusinessRuleError, UnauthorizedError } from '../../src/backend/errors/AppError';
+import { BusinessRuleError, UnauthorizedError } from '../../src/backend/errors/AppError';
 import { InMemoryUserRepository } from './fakes/InMemoryUserRepository';
 import { InMemoryAuditLogRepository } from './fakes/InMemoryAuditLogRepository';
 import { buildSettingService } from './fakes/buildSettingService';
@@ -23,15 +23,16 @@ function buildAuthService() {
   const userRepository = new InMemoryUserRepository();
   const auditLogRepository = new InMemoryAuditLogRepository();
   const clock = new FakeClock();
+  const passwordHasher = new FakePasswordHasher();
   const authService = new AuthService({
     userRepository,
-    passwordHasher: new FakePasswordHasher(),
+    passwordHasher,
     tokenService: new JwtTokenService('unit-test-secret-that-is-at-least-32-chars', '1h'),
     auditLogService: new AuditLogService(auditLogRepository),
     settingService: buildSettingService(),
     clock,
   });
-  return { authService, userRepository, auditLogRepository, clock };
+  return { authService, userRepository, auditLogRepository, passwordHasher, clock };
 }
 
 async function createUser(userRepository: InMemoryUserRepository) {
@@ -107,23 +108,24 @@ describe('AuthService.login', () => {
 describe('AuthService.login account lock', () => {
   it('S2: locks the account on the fifth wrong password in a row', async () => {
     const { authService, userRepository } = buildAuthService();
-    await createUser(userRepository);
-    await failLogins(authService, MAX_FAILED_ATTEMPTS - 1);
+    const user = await createUser(userRepository);
 
-    await expect(authService.login({ username: 'cashier1', password: WRONG_PASSWORD })).rejects.toThrow(
-      AccountLockedError,
-    );
+    await failLogins(authService, MAX_FAILED_ATTEMPTS);
+
+    expect((await userRepository.findById(user.id))?.lockedUntil).not.toBeNull();
   });
 
-  it('S2: rejects even the correct password while the account is locked', async () => {
+  it('S2: rejects even the correct password while the account is locked, with the generic 401', async () => {
     const { authService, userRepository, clock } = buildAuthService();
     await createUser(userRepository);
     await failLogins(authService, MAX_FAILED_ATTEMPTS);
     clock.advanceMinutes(LOCK_MINUTES - 1);
 
-    await expect(authService.login({ username: 'cashier1', password: PASSWORD })).rejects.toMatchObject({
-      code: ErrorCode.ACCOUNT_LOCKED,
-    });
+    // A correct password would otherwise succeed, so a rejection here proves the lock holds; the
+    // generic UnauthorizedError keeps the lock from being distinguishable from a wrong password.
+    await expect(authService.login({ username: 'cashier1', password: PASSWORD })).rejects.toThrow(
+      UnauthorizedError,
+    );
   });
 
   it('S2: allows login again once the 15-minute lock has passed', async () => {
@@ -159,12 +161,20 @@ describe('AuthService.login account lock', () => {
       settingService: buildSettingService(settingRepository),
       clock: new FakeClock(),
     });
-    await createUser(userRepository);
-    await failLogins(authService, 1);
+    const user = await createUser(userRepository);
 
-    await expect(authService.login({ username: 'cashier1', password: WRONG_PASSWORD })).rejects.toThrow(
-      AccountLockedError,
-    );
+    await failLogins(authService, 2);
+
+    expect((await userRepository.findById(user.id))?.lockedUntil).not.toBeNull();
+  });
+
+  it('spends a password comparison even for an unknown username, to hide that it is missing', async () => {
+    const { authService, passwordHasher } = buildAuthService();
+
+    await expect(
+      authService.login({ username: 'ghost', password: WRONG_PASSWORD }),
+    ).rejects.toThrow(UnauthorizedError);
+    expect(passwordHasher.dummyComparisons).toBe(1);
   });
 });
 

@@ -33,24 +33,34 @@ export class ReorderService {
       .filter(
         ({ firstSaleDay }) => firstSaleDay && hasEnoughSalesHistory(countDaysBetween(firstSaleDay, today)),
       )
-      .map((activity) => toSuggestion(activity, { salesHistoryDays, daysToCover }))
+      .map((activity) => toSuggestion(activity, today, { salesHistoryDays, daysToCover }))
       .filter((suggestion) => isReorderNeeded(suggestion, suggestion.currentStock));
   }
 }
 
 function toSuggestion(
   activity: ProductActivity,
+  today: Date,
   { salesHistoryDays, daysToCover }: { salesHistoryDays: number; daysToCover: number },
 ): ReorderSuggestion {
   const { product, sellableQuantity } = activity;
   const plan = calculateReorderPlan({
     currentStock: sellableQuantity,
     unitsSold: activity.recentUnitsSold,
-    salesHistoryDays,
+    salesHistoryDays: daysOnSale(activity, today, salesHistoryDays),
     leadDays: product.leadDays,
     safetyStock: product.safetyStock,
     daysToCover,
     unit: product.unit,
   });
   return { ...plan, activity, currentStock: sellableQuantity };
+}
+
+// A product younger than the history window has only been selling for a few days, so dividing its
+// sales by the full window would understate demand. Divide by the days it has actually been on
+// sale instead, never more than the window (older sales are not counted in recentUnitsSold).
+function daysOnSale(activity: ProductActivity, today: Date, salesHistoryDays: number): number {
+  if (!activity.firstSaleDay) return salesHistoryDays;
+  const daysSinceFirstSale = countDaysBetween(activity.firstSaleDay, today);
+  return Math.min(salesHistoryDays, Math.max(daysSinceFirstSale, 1));
 }

@@ -233,11 +233,31 @@ describe('GET /api/reports/reorder', () => {
   }
 
   it('S47: suggests a reorder at reorder point 45 with an order quantity of 100', async () => {
-    const client = await createMilkWithSalesHistory(10);
+    const client = await createMilkWithSalesHistory(30);
 
     const response = await client.get('/api/reports/reorder');
 
     expect(response.status).toBe(200);
+    expect(response.body).toEqual([
+      expect.objectContaining({
+        currentStock: 40,
+        averageDailySales: 10,
+        reorderPoint: 45,
+        orderQuantity: 100,
+      }),
+    ]);
+  });
+
+  it('divides a new product by the days it has been on sale, not the full 30-day window', async () => {
+    const product = await createMilkProduct({ leadDays: 3, safetyStock: 15 });
+    await stockProduct(product, [{ batchNumber: 'A', quantity: 110, expiresOn: daysFromToday(60) }]);
+    const { client } = await createClientFor(app, Role.MANAGER);
+    await sell(client, product.id, 70);
+    await moveSalesBack(7);
+
+    const response = await client.get('/api/reports/reorder');
+
+    // 70 units over 7 days is 10 a day, not 70 / 30 = 2.33, so the shop reorders in time.
     expect(response.body).toEqual([
       expect.objectContaining({
         currentStock: 40,
@@ -257,7 +277,7 @@ describe('GET /api/reports/reorder', () => {
   });
 
   it('S47: the daily check turns the suggestion into a REORDER_SUGGESTION alert', async () => {
-    const client = await createMilkWithSalesHistory(10);
+    const client = await createMilkWithSalesHistory(30);
 
     await client.post('/api/alerts/run-checks');
 

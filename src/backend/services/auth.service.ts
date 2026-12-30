@@ -2,7 +2,7 @@ import type { Role } from '@prisma/client';
 import { AuditAction, AuditEntity } from '../constants/auditActions';
 import { ErrorCode } from '../constants/errorCodes';
 import { SettingKey } from '../constants/settings';
-import { AccountLockedError, BusinessRuleError, NotFoundError, UnauthorizedError } from '../errors/AppError';
+import { BusinessRuleError, NotFoundError, UnauthorizedError } from '../errors/AppError';
 import type { ChangePasswordDto, LoginDto, LoginResponseDto, TokenResponseDto } from '../dto/auth.dto';
 import { toUserResponse, type UserResponseDto } from '../dto/user.dto';
 import type { IUserRepository, UserEntity } from '../repositories/user.repository';
@@ -27,8 +27,8 @@ export interface AuthServiceDependencies {
   clock: IClock;
 }
 
-// Same message for "no such user", "wrong password" and "deactivated", so the
-// response never reveals which usernames exist.
+// One message and status (401) for "no such user", "wrong password", "deactivated" and "locked",
+// so the response never reveals which usernames exist or which accounts are locked.
 const INVALID_CREDENTIALS_MESSAGE = 'Invalid username or password';
 const SESSION_INVALID_MESSAGE = 'Session is invalid or has expired, please log in again';
 
@@ -38,6 +38,8 @@ export class AuthService {
   async login(credentials: LoginDto): Promise<LoginResponseDto> {
     const user = await this.dependencies.userRepository.findByUsername(credentials.username);
     if (!user || !user.isActive) {
+      // Spend the same bcrypt time as a real login, so timing cannot reveal that the user is missing.
+      await this.dependencies.passwordHasher.matchesDummy(credentials.password);
       await this.recordFailedLogin(credentials.username, user);
       throw new UnauthorizedError(INVALID_CREDENTIALS_MESSAGE);
     }
@@ -99,10 +101,11 @@ export class AuthService {
     return { id: user.id, role: user.role, mustChangePassword: user.mustChangePassword };
   }
 
+  // A locked account answers with the same 401 as any other failure, so its lock state stays hidden.
   private async ensureNotLocked(user: UserEntity, attemptedUsername: string): Promise<void> {
     if (user.lockedUntil && user.lockedUntil > this.dependencies.clock.now()) {
       await this.recordFailedLogin(attemptedUsername, user);
-      throw new AccountLockedError(user.lockedUntil);
+      throw new UnauthorizedError(INVALID_CREDENTIALS_MESSAGE);
     }
   }
 
@@ -116,7 +119,8 @@ export class AuthService {
     const lockedUntil = addMinutes(clock.now(), lockMinutes);
     await userRepository.lockUntil(user.id, lockedUntil);
     await this.recordOwnAction(user.id, AuditAction.ACCOUNT_LOCKED);
-    throw new AccountLockedError(lockedUntil);
+    // The account is now locked, but the caller only ever sees the generic 401.
+    throw new UnauthorizedError(INVALID_CREDENTIALS_MESSAGE);
   }
 
   private async clearFailedLoginsIfAny(user: UserEntity): Promise<UserEntity> {

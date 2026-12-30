@@ -69,7 +69,7 @@ describe('POST /api/auth/login', () => {
 
 describe('Account lock after repeated failures', () => {
   it('S2: locks the account after five wrong passwords and rejects the correct one afterwards', async () => {
-    await createTestUser({ username: 'cashier1', role: Role.STAFF });
+    const user = await createTestUser({ username: 'cashier1', role: Role.STAFF });
     for (let attempt = 1; attempt < MAX_FAILED_ATTEMPTS; attempt++) {
       await attemptLogin('cashier1', WRONG_PASSWORD);
     }
@@ -77,12 +77,24 @@ describe('Account lock after repeated failures', () => {
     const fifthAttempt = await attemptLogin('cashier1', WRONG_PASSWORD);
     const correctPassword = await attemptLogin('cashier1', TEST_PASSWORD);
 
-    expect(fifthAttempt.status).toBe(423);
-    expect(correctPassword.status).toBe(423);
-    expect(correctPassword.body.error).toMatchObject({
-      code: 'ACCOUNT_LOCKED',
-      details: { lockedUntil: expect.any(String) },
-    });
+    // The lock answers with the same generic 401 as a wrong password, so it reveals nothing; the
+    // rejection of the correct password and the stored lock prove the account really is locked.
+    expect(fifthAttempt.status).toBe(401);
+    expect(correctPassword.status).toBe(401);
+    expect(correctPassword.body.error.message).toBe('Invalid username or password');
+    const lockedUser = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
+    expect(lockedUser.lockedUntil).not.toBeNull();
+  });
+
+  it('answers an unknown username and a wrong password with the identical 401, to prevent enumeration', async () => {
+    await createTestUser({ username: 'cashier1', role: Role.STAFF });
+
+    const unknownUser = await attemptLogin('ghost', WRONG_PASSWORD);
+    const wrongPassword = await attemptLogin('cashier1', WRONG_PASSWORD);
+
+    expect(unknownUser.status).toBe(401);
+    expect(wrongPassword.status).toBe(401);
+    expect(unknownUser.body.error).toEqual(wrongPassword.body.error);
   });
 });
 
