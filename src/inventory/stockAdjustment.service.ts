@@ -13,6 +13,7 @@ import type { IStockAdjustmentRepository } from '../backend/repositories/stockAd
 import type { IUnitOfWork } from '../backend/repositories/unitOfWork';
 import type { IClock } from '../backend/utils/clock';
 import { Decimal } from '../backend/utils/decimal';
+import type { IStockChangeListener } from '../alerts/stockChangeListener';
 import { changeBatchQuantity, type ChangedBatch } from './changeBatchQuantity';
 import type { ExpiryWindowService } from './expiryWindow.service';
 
@@ -20,6 +21,7 @@ export interface StockAdjustmentServiceDependencies {
   unitOfWork: IUnitOfWork;
   stockAdjustmentRepository: IStockAdjustmentRepository;
   expiryWindowService: ExpiryWindowService;
+  stockChangeListener: IStockChangeListener;
   clock: IClock;
 }
 
@@ -31,11 +33,11 @@ export class StockAdjustmentService {
     newAdjustment: CreateStockAdjustmentDto,
   ): Promise<StockAdjustmentResponseDto> {
     ensureWriteOffReducesStock(newAdjustment);
-    const { unitOfWork, expiryWindowService, clock } = this.dependencies;
+    const { unitOfWork, stockChangeListener, expiryWindowService, clock } = this.dependencies;
     const expiryWindow = await expiryWindowService.getCurrentWindow();
     const quantityChange = new Decimal(newAdjustment.quantityChange);
 
-    return unitOfWork.run(async (repositories) => {
+    const { adjustment, productId } = await unitOfWork.run(async (repositories) => {
       const { batchId } = newAdjustment;
       const changedBatch = await changeBatchQuantity(repositories.stockBatchRepository, {
         batchId,
@@ -49,8 +51,11 @@ export class StockAdjustmentService {
         adjustedAt: clock.now(),
       });
       await repositories.auditLogRepository.create(toAuditEntry(userId, newAdjustment, changedBatch));
-      return toStockAdjustmentResponse(adjustment);
+      return { adjustment, productId: changedBatch.batch.productId };
     });
+    // After the transaction, so the alert check reads the saved stock.
+    await stockChangeListener.onStockChanged([productId]);
+    return toStockAdjustmentResponse(adjustment);
   }
 
   async listAdjustments(pageQuery: PageQueryDto): Promise<PageResponseDto<StockAdjustmentResponseDto>> {

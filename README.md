@@ -112,6 +112,15 @@ screen to quit.
 | `POST /api/sales/:id/returns` | Owner, Manager, Staff (same-day bills) | Return items; sellable items go back to their batch, others are written off |
 | `GET /api/sales/:id/returns` | all roles | Returns of one bill |
 | `POST /api/sales/:id/cancel` | Owner, Manager | Cancel a bill without returns; stock goes back to the same batches |
+| `GET /api/alerts` | all roles | Unresolved alerts (OPEN and ACKNOWLEDGED), newest first |
+| `PATCH /api/alerts/:id/acknowledge` | Owner, Manager | Mark an open alert as seen; it stays until its cause is gone |
+| `POST /api/alerts/run-checks` | Owner, Manager | Run the daily checks now (stock level, expiry, dead stock, reorder); safe to repeat |
+| `GET /api/reports/sales` | Owner, Manager, Auditor | Bills and sales per product; filters: `from`, `to`, `productId`, `staffId` |
+| `GET /api/reports/profit` | Owner, Manager, Auditor | Revenue without GST, cost of the batches sold, profit and margin (`from`, `to`) |
+| `GET /api/reports/gst-summary` | Owner, Manager, Auditor | Taxable value, CGST and SGST per GST rate (`from`, `to`) |
+| `GET /api/reports/reorder` | Owner, Manager | Reorder suggestions from the last 30 days of sales |
+| `GET /api/reports/dead-stock` | Owner, Manager, Auditor | Products with stock but no sales for the dead-stock period |
+| `GET /api/reports/top-products` | Owner, Manager, Auditor | Fast and slow moving items (`from`, `to`, `limit`) |
 | `GET /api/settings` | Owner | All settings |
 | `PUT /api/settings` | Owner | Change one or more settings |
 | `GET /api/audit-logs` | Owner, Auditor | Search; filters: `userId`, `entity`, `entityId`, `from`, `to` (YYYY-MM-DD), `page`, `pageSize` |
@@ -154,6 +163,4 @@ Every error response has the same shape:
 { "error": { "code": "VALIDATION_ERROR", "message": "Request validation failed", "details": [] } }
 ```
 
-## Git workflow
 
-Each phase is built on its own branch and merged through a pull request.

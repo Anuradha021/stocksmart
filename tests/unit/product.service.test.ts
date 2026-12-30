@@ -27,15 +27,16 @@ async function buildProductService() {
   const categoryRepository = new InMemoryCategoryRepository();
   const auditLogRepository = new InMemoryAuditLogRepository();
   const settingRepository = new InMemorySettingRepository();
+  const productRepository = new InMemoryProductRepository(categoryRepository);
   const productService = new ProductService({
-    productRepository: new InMemoryProductRepository(categoryRepository),
+    productRepository,
     categoryRepository,
     settingService: buildSettingService(settingRepository),
     auditLogService: new AuditLogService(auditLogRepository),
   });
   await categoryRepository.create({ name: 'DAIRY', defaultTaxRate: 5, tracksExpiryDefault: true });
   await categoryRepository.create({ name: 'HOUSEHOLD', defaultTaxRate: 18, tracksExpiryDefault: false });
-  return { productService, auditLogRepository, settingRepository };
+  return { productService, productRepository, auditLogRepository, settingRepository };
 }
 
 describe('ProductService.createProduct', () => {
@@ -115,6 +116,37 @@ describe('ProductService.updateProduct', () => {
     });
 
     expect(movedProduct).toMatchObject({ category: 'HOUSEHOLD', taxRate: 5 });
+  });
+
+  it('changes the unit while the product has never been bought or sold', async () => {
+    const { productService } = await buildProductService();
+    const product = await productService.createProduct(MANAGER_ID, MILK_WITHOUT_OPTIONAL_FIELDS);
+
+    const updatedProduct = await productService.updateProduct(MANAGER_ID, product.id, {
+      unit: ProductUnit.KG,
+    });
+
+    expect(updatedProduct.unit).toBe(ProductUnit.KG);
+  });
+
+  it('rejects a unit change once the product has purchases or sales', async () => {
+    const { productService, productRepository } = await buildProductService();
+    const product = await productService.createProduct(MANAGER_ID, MILK_WITHOUT_OPTIONAL_FIELDS);
+    productRepository.productIdsWithHistory.add(product.id);
+
+    const rejectedUpdate = productService.updateProduct(MANAGER_ID, product.id, { unit: ProductUnit.KG });
+
+    await expect(rejectedUpdate).rejects.toMatchObject({ code: ErrorCode.UNIT_CHANGE_NOT_ALLOWED });
+  });
+
+  it('still updates other fields of a product that has purchases or sales', async () => {
+    const { productService, productRepository } = await buildProductService();
+    const product = await productService.createProduct(MANAGER_ID, MILK_WITHOUT_OPTIONAL_FIELDS);
+    productRepository.productIdsWithHistory.add(product.id);
+
+    const updatedProduct = await productService.updateProduct(MANAGER_ID, product.id, { sellingPrice: 70 });
+
+    expect(updatedProduct).toMatchObject({ sellingPrice: 70, unit: ProductUnit.PACKET });
   });
 });
 

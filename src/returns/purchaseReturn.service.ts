@@ -10,6 +10,7 @@ import type { IPurchaseReturnRepository } from '../backend/repositories/purchase
 import type { IUnitOfWork } from '../backend/repositories/unitOfWork';
 import type { IClock } from '../backend/utils/clock';
 import { Decimal } from '../backend/utils/decimal';
+import type { IStockChangeListener } from '../alerts/stockChangeListener';
 import { changeBatchQuantity, type ChangedBatch } from '../inventory/changeBatchQuantity';
 import type { ExpiryWindowService } from '../inventory/expiryWindow.service';
 
@@ -17,6 +18,7 @@ export interface PurchaseReturnServiceDependencies {
   unitOfWork: IUnitOfWork;
   purchaseReturnRepository: IPurchaseReturnRepository;
   expiryWindowService: ExpiryWindowService;
+  stockChangeListener: IStockChangeListener;
   clock: IClock;
 }
 
@@ -28,11 +30,11 @@ export class PurchaseReturnService {
     userId: string,
     newReturn: CreatePurchaseReturnDto,
   ): Promise<PurchaseReturnResponseDto> {
-    const { unitOfWork, expiryWindowService, clock } = this.dependencies;
+    const { unitOfWork, stockChangeListener, expiryWindowService, clock } = this.dependencies;
     const expiryWindow = await expiryWindowService.getCurrentWindow();
     const quantity = new Decimal(newReturn.quantity);
 
-    return unitOfWork.run(async (repositories) => {
+    const { purchaseReturn, productId } = await unitOfWork.run(async (repositories) => {
       const { stockBatchRepository, purchaseReturnRepository, auditLogRepository } = repositories;
       const { batchId } = newReturn;
       const changedBatch = await changeBatchQuantity(stockBatchRepository, {
@@ -50,8 +52,11 @@ export class PurchaseReturnService {
         }),
       );
       await auditLogRepository.create(toAuditEntry(userId, purchaseReturn, changedBatch));
-      return purchaseReturn;
+      return { purchaseReturn, productId: changedBatch.batch.productId };
     });
+    // After the transaction, so the alert check reads the saved stock.
+    await stockChangeListener.onStockChanged([productId]);
+    return purchaseReturn;
   }
 
   async listReturns(pageQuery: PageQueryDto): Promise<PageResponseDto<PurchaseReturnResponseDto>> {

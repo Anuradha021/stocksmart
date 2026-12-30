@@ -261,13 +261,20 @@ function createStockServices(
       saleReturnRepository: repositories.saleReturnRepository,
       settingService,
       expiryWindowService,
+      stockChangeListener,
       clock,
     }),
-    saleCancellationService: new SaleCancellationService(unitOfWork, expiryWindowService, clock),
+    saleCancellationService: new SaleCancellationService({
+      unitOfWork,
+      expiryWindowService,
+      stockChangeListener,
+      clock,
+    }),
     purchaseReturnService: new PurchaseReturnService({
       unitOfWork,
       purchaseReturnRepository,
       expiryWindowService,
+      stockChangeListener,
       clock,
     }),
     stockService: new StockService(
@@ -279,6 +286,7 @@ function createStockServices(
       unitOfWork,
       stockAdjustmentRepository,
       expiryWindowService,
+      stockChangeListener,
       clock,
     }),
   };

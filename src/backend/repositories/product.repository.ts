@@ -35,6 +35,8 @@ export interface IProductRepository {
   /** Throws ConflictError when the new product code is already used. */
   update(id: string, changes: Partial<NewProductRecord>): Promise<ProductEntity>;
   deactivate(id: string): Promise<ProductEntity>;
+  /** True once the product has been bought or sold at least once. */
+  hasPurchasesOrSales(id: string): Promise<boolean>;
 }
 
 export class PrismaProductRepository implements IProductRepository {
@@ -78,6 +80,14 @@ export class PrismaProductRepository implements IProductRepository {
       data: { status: ProductStatus.INACTIVE },
       include: WITH_CATEGORY,
     });
+  }
+
+  async hasPurchasesOrSales(id: string): Promise<boolean> {
+    const [purchaseItem, saleItem] = await Promise.all([
+      this.prisma.purchaseItem.findFirst({ where: { productId: id }, select: { id: true } }),
+      this.prisma.saleItem.findFirst({ where: { productId: id }, select: { id: true } }),
+    ]);
+    return purchaseItem !== null || saleItem !== null;
   }
 }
 

@@ -5,6 +5,7 @@ import { AuditAction } from '../../src/backend/constants/auditActions';
 import { createClientFor } from '../helpers/api';
 import { MILK, createDairyCategory, createMilkProduct } from '../helpers/catalogue';
 import { resetDatabase } from '../helpers/database';
+import { purchaseMilk } from '../helpers/purchases';
 
 const app = createApp();
 
@@ -143,6 +144,26 @@ describe('PUT /api/products/:id', () => {
     const response = await client.put(`/api/products/${product.id}`).send({ sellingPrice: 1 });
 
     expect(response.status).toBe(403);
+  });
+
+  it('changes the unit of a product that has never been bought or sold', async () => {
+    const product = await createMilkProduct();
+    const { client } = await createClientFor(app, Role.MANAGER);
+
+    const response = await client.put(`/api/products/${product.id}`).send({ unit: 'KG' });
+
+    expect(response.status).toBe(200);
+    expect(response.body.unit).toBe('KG');
+  });
+
+  it('rejects a unit change with 422 once the product has a purchase', async () => {
+    const { client } = await createClientFor(app, Role.MANAGER);
+    const { product } = await purchaseMilk(client);
+
+    const response = await client.put(`/api/products/${product.id}`).send({ unit: 'KG' });
+
+    expect(response.status).toBe(422);
+    expect(response.body.error.code).toBe('UNIT_CHANGE_NOT_ALLOWED');
   });
 });
 

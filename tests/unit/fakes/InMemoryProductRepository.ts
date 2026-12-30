@@ -11,6 +11,8 @@ import type {
 
 export class InMemoryProductRepository implements IProductRepository {
   private readonly productsById = new Map<string, ProductEntity>();
+  // A test adds a product id here to stand in for that product having been bought or sold.
+  readonly productIdsWithHistory = new Set<string>();
 
   constructor(private readonly categoryRepository: ICategoryRepository) {}
 
@@ -52,6 +54,10 @@ export class InMemoryProductRepository implements IProductRepository {
 
   async deactivate(id: string): Promise<ProductEntity> {
     return this.save({ ...(await this.getById(id)), status: ProductStatus.INACTIVE });
+  }
+
+  async hasPurchasesOrSales(id: string): Promise<boolean> {
+    return this.productIdsWithHistory.has(id);
   }
 
   private save(product: ProductEntity): ProductEntity {

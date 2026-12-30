@@ -27,11 +27,17 @@ async function createStockedMilk(quantity: number) {
   return product;
 }
 
-async function sell(client: TestAgent, productId: string, quantity: number): Promise<void> {
+async function sell(client: TestAgent, productId: string, quantity: number) {
   const response = await client
     .post('/api/sales')
     .send({ items: [{ productId, quantity }], paymentMode: 'CASH' });
   if (response.status !== 201) throw new Error(`Test sale failed: ${JSON.stringify(response.body)}`);
+  return response.body;
+}
+
+async function onlyBatchId(productId: string): Promise<string> {
+  const batch = await prisma.stockBatch.findFirstOrThrow({ where: { productId } });
+  return batch.id;
 }
 
 async function listAlertTypes(client: TestAgent): Promise<string[]> {
@@ -78,6 +84,54 @@ describe('stock level alerts', () => {
     expect(await listAlertTypes(client)).toEqual([]);
     const alert = await prisma.alert.findFirstOrThrow({ where: { type: AlertType.LOW_STOCK } });
     expect(alert.status).toBe(AlertStatus.RESOLVED);
+  });
+});
+
+// The alert engine must also react to the other ways stock moves, right away, not only at the
+// nightly check. Each test asserts the alert without calling /api/alerts/run-checks.
+describe('stock alerts refresh after adjustments, returns and cancellations', () => {
+  it('raises OUT_OF_STOCK right after a write-off empties the batch', async () => {
+    const product = await createStockedMilk(3);
+    const { client } = await createClientFor(app, Role.MANAGER);
+    const batchId = await onlyBatchId(product.id);
+
+    await client.post('/api/stock/adjustments').send({ batchId, quantityChange: -3, reason: 'DAMAGED' });
+
+    expect(await listAlertTypes(client)).toEqual(['OUT_OF_STOCK Milk 1L']);
+  });
+
+  it('raises LOW_STOCK right after a purchase return drops stock below the limit', async () => {
+    const product = await createStockedMilk(MILK_LOW_STOCK_LIMIT + 5);
+    const { client } = await createClientFor(app, Role.MANAGER);
+    const batchId = await onlyBatchId(product.id);
+
+    await client.post('/api/purchase-returns').send({ batchId, quantity: 6, reason: 'DAMAGED' });
+
+    expect(await listAlertTypes(client)).toEqual(['LOW_STOCK Milk 1L']);
+  });
+
+  it('clears the open low-stock alert right after a sale return refills stock', async () => {
+    const product = await createStockedMilk(MILK_LOW_STOCK_LIMIT + 2);
+    const { client } = await createClientFor(app, Role.MANAGER);
+    const bill = await sell(client, product.id, 4);
+    expect(await listAlertTypes(client)).toEqual(['LOW_STOCK Milk 1L']);
+
+    await client
+      .post(`/api/sales/${bill.id}/returns`)
+      .send({ items: [{ saleItemId: bill.items[0].saleItemId, quantity: 4, reason: 'NOT_NEEDED' }] });
+
+    expect(await listAlertTypes(client)).toEqual([]);
+  });
+
+  it('clears the open low-stock alert right after a bill is cancelled', async () => {
+    const product = await createStockedMilk(MILK_LOW_STOCK_LIMIT + 2);
+    const { client } = await createClientFor(app, Role.MANAGER);
+    const bill = await sell(client, product.id, 4);
+    expect(await listAlertTypes(client)).toEqual(['LOW_STOCK Milk 1L']);
+
+    await client.post(`/api/sales/${bill.id}/cancel`).send({ reason: 'Wrong bill' });
+
+    expect(await listAlertTypes(client)).toEqual([]);
   });
 });
 

@@ -54,6 +54,7 @@ export class ProductService {
   ): Promise<ProductResponseDto> {
     const { productRepository, auditLogService } = this.dependencies;
     const before = toProductResponse(await productRepository.getById(productId));
+    await this.ensureUnitChangeAllowed(productId, before, changes);
     const recordChanges = await this.toRecordChanges(changes);
     const after = toProductResponse(await productRepository.update(productId, recordChanges));
     await auditLogService.recordUpdate({
@@ -88,6 +89,20 @@ export class ProductService {
       newValue: { status: deactivatedProduct.status },
     });
     return toProductResponse(deactivatedProduct);
+  }
+  private async ensureUnitChangeAllowed(
+    productId: string,
+    before: ProductResponseDto,
+    changes: UpdateProductDto,
+  ): Promise<void> {
+    if (changes.unit === undefined || changes.unit === before.unit) return;
+    if (await this.dependencies.productRepository.hasPurchasesOrSales(productId)) {
+      throw new BusinessRuleError(
+        ErrorCode.UNIT_CHANGE_NOT_ALLOWED,
+        `"${before.name}" already has purchases or sales, so its unit cannot be changed from ` +
+          `${before.unit} to ${changes.unit}. Create a new product instead.`,
+      );
+    }
   }
 
   private async fillInDefaults(newProduct: CreateProductDto): Promise<NewProductRecord> {
