@@ -20,6 +20,11 @@ export interface ActiveAlertFilter {
   productIds?: string[];
 }
 
+export interface AlertMessageUpdate {
+  id: string;
+  message: string;
+}
+
 export interface IAlertRepository {
   /** Alerts that are not resolved yet (OPEN or ACKNOWLEDGED), newest first. */
   findActive(filter?: ActiveAlertFilter): Promise<AlertEntity[]>;
@@ -28,6 +33,8 @@ export interface IAlertRepository {
    * Returns false when the same alert is already open for that day, so nothing changed.
    */
   openForDay(alert: NewAlert): Promise<boolean>;
+  /** Rewrites the stored message of alerts that stay open but whose details changed. */
+  updateMessages(updates: AlertMessageUpdate[]): Promise<void>;
   resolve(alertIds: string[], resolvedAt: Date): Promise<void>;
   getById(id: string): Promise<AlertEntity>;
   acknowledge(id: string, acknowledgedAt: Date): Promise<AlertEntity>;
@@ -60,6 +67,12 @@ export class PrismaAlertRepository implements IAlertRepository {
         WHERE "Alert"."status" = 'RESOLVED'
       RETURNING "id"`;
     return savedRows.length > 0;
+  }
+
+  async updateMessages(updates: AlertMessageUpdate[]): Promise<void> {
+    await Promise.all(
+      updates.map(({ id, message }) => this.prisma.alert.update({ where: { id }, data: { message } })),
+    );
   }
 
   async resolve(alertIds: string[], resolvedAt: Date): Promise<void> {

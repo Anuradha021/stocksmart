@@ -85,6 +85,28 @@ describe('AlertReconciler', () => {
     expect(alertRepository.alerts[0]?.status).toBe(AlertStatus.OPEN);
   });
 
+  it('refreshes the stored message of an open alert without notifying again', async () => {
+    const { reconciler, alertRepository, channel } = setUp();
+    await reconciler.reconcile(STOCK_LEVEL_SCOPE, [{ ...MILK_LOW, message: 'Milk 1L: 10 left' }]);
+
+    const changes = await reconciler.reconcile(STOCK_LEVEL_SCOPE, [{ ...MILK_LOW, message: 'Milk 1L: 1 left' }]);
+
+    expect(changes).toEqual({ raised: 0, resolved: 0 });
+    expect(alertRepository.alerts[0]?.message).toBe('Milk 1L: 1 left');
+    expect(channel.notices).toHaveLength(1);
+  });
+
+  it('refreshes the message of an acknowledged alert but leaves it acknowledged', async () => {
+    const { reconciler, alertRepository, clock } = setUp();
+    await reconciler.reconcile(STOCK_LEVEL_SCOPE, [{ ...MILK_LOW, message: 'Milk 1L: 10 left' }]);
+    await alertRepository.acknowledge('alert-1', clock.now());
+
+    await reconciler.reconcile(STOCK_LEVEL_SCOPE, [{ ...MILK_LOW, message: 'Milk 1L: 1 left' }]);
+
+    expect(alertRepository.alerts[0]?.status).toBe(AlertStatus.ACKNOWLEDGED);
+    expect(alertRepository.alerts[0]?.message).toBe('Milk 1L: 1 left');
+  });
+
   it('keeps an acknowledged alert without raising it again while the condition lasts', async () => {
     const { reconciler, alertRepository, clock } = setUp();
     await reconciler.reconcile(STOCK_LEVEL_SCOPE, [MILK_LOW]);

@@ -2,6 +2,7 @@ import { AlertStatus } from '@prisma/client';
 import type {
   ActiveAlertFilter,
   AlertEntity,
+  AlertMessageUpdate,
   IAlertRepository,
   NewAlert,
 } from '../../../src/backend/repositories/alert.repository';
@@ -23,11 +24,18 @@ export class InMemoryAlertRepository implements IAlertRepository {
     const sameDay = this.alerts.find((alert) => isSameAlertSameDay(alert, newAlert));
     if (sameDay && sameDay.status !== AlertStatus.RESOLVED) return false;
     if (sameDay) {
-      Object.assign(sameDay, { status: AlertStatus.OPEN, resolvedAt: null });
+      Object.assign(sameDay, { status: AlertStatus.OPEN, message: newAlert.message, resolvedAt: null });
       return true;
     }
     this.alerts.push(buildAlert(newAlert, this.alerts.length + 1));
     return true;
+  }
+
+  async updateMessages(updates: AlertMessageUpdate[]): Promise<void> {
+    for (const { id, message } of updates) {
+      const alert = this.alerts.find((candidate) => candidate.id === id);
+      if (alert) alert.message = message;
+    }
   }
 
   async resolve(alertIds: string[], resolvedAt: Date): Promise<void> {

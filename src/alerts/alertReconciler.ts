@@ -1,5 +1,9 @@
 import type { AlertType } from '@prisma/client';
-import type { AlertEntity, IAlertRepository } from '../backend/repositories/alert.repository';
+import type {
+  AlertEntity,
+  AlertMessageUpdate,
+  IAlertRepository,
+} from '../backend/repositories/alert.repository';
 import { toCalendarDay } from '../backend/utils/calendarDay';
 import type { IClock } from '../backend/utils/clock';
 import type { AlertCondition } from './alertCheck';
@@ -28,13 +32,15 @@ export class AlertReconciler {
 
   async reconcile(scope: AlertScope, conditions: AlertCondition[]): Promise<AlertChanges> {
     const activeAlerts = await this.alertRepository.findActive(scope);
-    const activeKeys = new Set(activeAlerts.map(toKey));
+    const activeAlertsByKey = new Map(activeAlerts.map((alert) => [toKey(alert), alert]));
     const currentKeys = new Set(conditions.map(toKey));
 
-    const newConditions = conditions.filter((condition) => !activeKeys.has(toKey(condition)));
+    const newConditions = conditions.filter((condition) => !activeAlertsByKey.has(toKey(condition)));
+    const messageUpdates = messageUpdatesFor(conditions, activeAlertsByKey);
     const goneAlerts = activeAlerts.filter((alert) => !currentKeys.has(toKey(alert)));
 
     const raised = await this.raise(newConditions);
+    await this.alertRepository.updateMessages(messageUpdates);
     await this.resolve(goneAlerts);
     return { raised, resolved: goneAlerts.length };
   }
@@ -61,6 +67,22 @@ export class AlertReconciler {
   private async notifyAll({ type, message }: AlertCondition): Promise<void> {
     for (const channel of this.notificationChannels) await channel.notify({ type, message });
   }
+}
+
+// An alert that stays open but whose condition now reads differently (fewer units left, a new order
+// quantity) needs its stored message rewritten. It is not raised again, so no channel is notified.
+function messageUpdatesFor(
+  conditions: AlertCondition[],
+  activeAlertsByKey: Map<string, AlertEntity>,
+): AlertMessageUpdate[] {
+  const updates: AlertMessageUpdate[] = [];
+  for (const condition of conditions) {
+    const openAlert = activeAlertsByKey.get(toKey(condition));
+    if (openAlert && openAlert.message !== condition.message) {
+      updates.push({ id: openAlert.id, message: condition.message });
+    }
+  }
+  return updates;
 }
 
 // The same product (and batch) with the same type is the same alert.
