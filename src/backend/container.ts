@@ -234,7 +234,10 @@ function createStockServices(
   stockChangeListener: StockLevelAlerts,
 ) {
   const clock: IClock = new SystemClock();
-  const unitOfWork = new PrismaUnitOfWork(prisma);
+  const unitOfWork = new PrismaUnitOfWork(prisma, {
+    timeoutMs: env.TRANSACTION_TIMEOUT_MS,
+    maxWaitMs: env.TRANSACTION_MAX_WAIT_MS,
+  });
   const expiryWindowService = new ExpiryWindowService(settingService, clock);
   const { purchaseRepository, purchaseReturnRepository, stockAdjustmentRepository } = repositories;
 

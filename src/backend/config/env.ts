@@ -20,6 +20,10 @@ const envSchema = z.object({
   // Caps login attempts per IP, so one caller cannot brute-force or keep an account locked.
   LOGIN_RATE_LIMIT_WINDOW_MINUTES: z.coerce.number().int().positive().default(15),
   LOGIN_RATE_LIMIT_MAX_ATTEMPTS: z.coerce.number().int().positive().default(10),
+  // A large sale (up to 100 items, several queries each) can outlast Prisma's 5s default and be
+  // rolled back; these raise the ceiling for a write transaction and stay tunable per environment.
+  TRANSACTION_TIMEOUT_MS: z.coerce.number().int().positive().default(15_000),
+  TRANSACTION_MAX_WAIT_MS: z.coerce.number().int().positive().default(5_000),
   SEED_OWNER_USERNAME: z.string().min(3).optional(),
   SEED_OWNER_PASSWORD: z.string().min(8).optional(),
   SEED_OWNER_NAME: z.string().min(1).optional(),

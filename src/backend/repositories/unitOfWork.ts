@@ -31,11 +31,24 @@ export interface IUnitOfWork {
   run<Result>(work: (repositories: TransactionRepositories) => Promise<Result>): Promise<Result>;
 }
 
+export interface TransactionLimits {
+  // How long the whole transaction may run before Prisma rolls it back.
+  timeoutMs: number;
+  // How long to wait for a free connection before the transaction even starts.
+  maxWaitMs: number;
+}
+
 export class PrismaUnitOfWork implements IUnitOfWork {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(
+    private readonly prisma: PrismaClient,
+    private readonly limits: TransactionLimits,
+  ) {}
 
   run<Result>(work: (repositories: TransactionRepositories) => Promise<Result>): Promise<Result> {
-    return this.prisma.$transaction((transaction) => work(createRepositoriesFor(transaction)));
+    return this.prisma.$transaction((transaction) => work(createRepositoriesFor(transaction)), {
+      timeout: this.limits.timeoutMs,
+      maxWait: this.limits.maxWaitMs,
+    });
   }
 }
 

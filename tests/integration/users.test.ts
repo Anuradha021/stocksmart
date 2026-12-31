@@ -3,6 +3,8 @@ import { Role } from '@prisma/client';
 import { createApp } from '../../src/app';
 import { disconnectDatabase, prisma } from '../../src/backend/config/database';
 import { AuditAction } from '../../src/backend/constants/auditActions';
+import { ConflictError } from '../../src/backend/errors/AppError';
+import { PrismaUserRepository } from '../../src/backend/repositories/user.repository';
 import { resetDatabase } from '../helpers/database';
 import { TEST_PASSWORD, createOwnerAndLogIn, createUserAndLogIn } from '../helpers/users';
 
@@ -51,6 +53,16 @@ describe('POST /api/users', () => {
     const response = await createUserAs(ownerToken);
 
     expect(response.status).toBe(409);
+  });
+
+  // Covers the race the service's own pre-check cannot: when two creates both pass the check, the
+  // database's unique index rejects the second, and the repository turns that into a 409, not a 500.
+  it('turns the database duplicate-username constraint into a ConflictError', async () => {
+    const userRepository = new PrismaUserRepository(prisma);
+    const record = { name: 'Cashier One', username: 'cashier1', passwordHash: 'hash', role: Role.STAFF };
+    await userRepository.create(record);
+
+    await expect(userRepository.create(record)).rejects.toBeInstanceOf(ConflictError);
   });
 
   it('lets the new user log in with the temporary password', async () => {

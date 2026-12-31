@@ -1,4 +1,5 @@
 import type { PrismaClient, Role, User } from '@prisma/client';
+import { rejectDuplicate } from './databaseErrors';
 
 export type UserEntity = User;
 
@@ -25,6 +26,7 @@ export interface IUserRepository {
   findById(id: string): Promise<UserEntity | null>;
   findByUsername(username: string): Promise<UserEntity | null>;
   findAll(): Promise<UserEntity[]>;
+  /** Throws ConflictError when the username is already taken (the race-safe check). */
   create(record: NewUserRecord): Promise<UserEntity>;
   updateProfile(id: string, changes: UserProfileChanges): Promise<UserEntity>;
   /** Also clears any login lock and invalidates every token issued before the change. */
@@ -57,7 +59,10 @@ export class PrismaUserRepository implements IUserRepository {
   }
 
   create(record: NewUserRecord): Promise<UserEntity> {
-    return this.prisma.user.create({ data: record });
+    return rejectDuplicate(
+      this.prisma.user.create({ data: record }),
+      `Username "${record.username}" is already taken`,
+    );
   }
 
   updateProfile(id: string, changes: UserProfileChanges): Promise<UserEntity> {
